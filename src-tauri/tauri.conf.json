@@ -1,8 +1,8 @@
 {
   "$schema": "https://raw.githubusercontent.com/nicepkg/tauri-schema/refs/heads/main/v2/tauri.conf.json",
-  "productName": "Sunny Puzzle",
+  "productName": "Sunny Read",
   "version": "0.1.0",
-  "identifier": "com.sunny-puzzle.dev",
+  "identifier": "com.sunnyread.dev",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Sunny Puzzle - 桑梓拼图",
+        "title": "Sunny Read - 桑葚阅读",
         "width": 1280,
         "height": 900,
         "minWidth": 800,

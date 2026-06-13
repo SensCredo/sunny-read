@@ -5,7 +5,7 @@
         <n-icon size="24" color="#4a90d9">
           <BookOutline />
         </n-icon>
-        <span class="logo-text">桑梓拼图</span>
+        <span class="logo-text">桑葚阅读</span>
       </h1>
     </div>
     <n-menu

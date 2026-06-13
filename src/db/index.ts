@@ -5,7 +5,7 @@ let migrationsRan = false
 
 export async function getDb(): Promise<Database> {
   if (!db) {
-    db = await Database.load('sqlite:sunny-puzzle.db')
+    db = await Database.load('sqlite:sunny-read.db')
     if (!migrationsRan) {
       await runMigrations(db)
       migrationsRan = true

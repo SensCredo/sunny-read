@@ -1,10 +1,10 @@
 [package]
-name = "sunny-puzzle"
+name = "sunny-read"
 version = "0.1.0"
 edition = "2021"
 
 [lib]
-name = "sunny_puzzle_lib"
+name = "sunny_read_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

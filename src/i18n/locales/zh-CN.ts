@@ -1,7 +1,7 @@
 export default {
   app: {
-    name: 'Sunny Puzzle',
-    subtitle: '桑梓拼图',
+    name: 'Sunny Read',
+    subtitle: '桑葚阅读',
     slogan: '在阳光下拼凑知识的拼图',
   },
   nav: {

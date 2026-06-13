@@ -84,8 +84,8 @@
         <n-tab-pane name="about" tab="关于">
           <div class="settings-section">
             <div class="about-info">
-              <h3>Sunny Puzzle</h3>
-              <p class="about-subtitle">桑梓拼图</p>
+              <h3>Sunny Read</h3>
+              <p class="about-subtitle">桑葚阅读</p>
               <p>版本 0.1.0</p>
               <p class="about-desc">一款现代化、隐私优先的本地电子书阅读器</p>
               <p class="about-tech">Tauri 2.x · Vue 3 · Naive UI · Rust</p>
@@ -154,7 +154,7 @@ function exportData(): void {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = 'sunny-puzzle-backup.json'
+  a.download = 'sunny-read-backup.json'
   a.click()
   URL.revokeObjectURL(url)
 }
