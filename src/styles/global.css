@@ -1,0 +1,53 @@
+*,
+*::before,
+*::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body, #app {
+  height: 100%;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:root {
+  --app-bg: #f5f7fa;
+  --app-text: #333333;
+  --app-text-secondary: #666666;
+  --app-sidebar-bg: #ffffff;
+  --app-sidebar-hover: #f0f2f5;
+  --app-border: #e8eaed;
+  --app-primary: #4a90d9;
+  --app-primary-hover: #5aa0e9;
+  --app-accent: #7c5cbf;
+  --app-success: #18a058;
+  --app-warning: #f0a020;
+  --app-error: #d03050;
+  --app-scrollbar-thumb: #c0c4cc;
+  --app-scrollbar-track: transparent;
+  --app-card-bg: #ffffff;
+  --app-card-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  --app-card-hover-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  --app-input-bg: #ffffff;
+  --app-overlay-bg: rgba(0, 0, 0, 0.4);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--app-scrollbar-thumb);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--app-scrollbar-track);
+}

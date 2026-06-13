@@ -1,0 +1,65 @@
+<template>
+  <div class="note-card">
+    <div class="highlight-text" :style="{ borderLeftColor: highlight.color }">
+      {{ highlight.text }}
+    </div>
+    <div v-if="highlight.note" class="note-annotation">
+      <n-icon size="14"><PencilOutline /></n-icon>
+      <span>{{ highlight.note }}</span>
+    </div>
+    <div class="note-meta">
+      <span class="meta-date">{{ formatDate(highlight.createdAt) }}</span>
+      <div class="meta-actions">
+        <n-button text size="tiny" @click="$emit('edit', highlight)">编辑</n-button>
+        <n-button text size="tiny" type="error" @click="$emit('delete', highlight.id)">删除</n-button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { PencilOutline } from '@vicons/ionicons5'
+import type { Highlight } from '@/types'
+
+defineProps<{ highlight: Highlight }>()
+defineEmits<{ edit: [highlight: Highlight]; delete: [id: string] }>()
+
+function formatDate(d: string): string {
+  return new Date(d).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+</script>
+
+<style scoped>
+.note-card {
+  background: var(--app-card-bg);
+  border-radius: 10px;
+  padding: 14px;
+  box-shadow: var(--app-card-shadow);
+}
+.highlight-text {
+  border-left: 3px solid #ffeb3b;
+  padding: 6px 12px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--app-text);
+  background: rgba(0,0,0,0.02);
+  border-radius: 0 6px 6px 0;
+}
+.note-annotation {
+  margin-top: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--app-text-secondary);
+  padding: 4px 0;
+}
+.note-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+}
+.meta-date { font-size: 12px; color: var(--app-text-secondary); }
+.meta-actions { display: flex; gap: 4px; }
+</style>

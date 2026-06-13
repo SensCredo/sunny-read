@@ -1,0 +1,64 @@
+.theme-dark {
+  --app-bg: #1a1a2e;
+  --app-text: #e0e0e0;
+  --app-text-secondary: #a0a0a0;
+  --app-sidebar-bg: #16213e;
+  --app-sidebar-hover: #1a2744;
+  --app-border: #2a2a4a;
+  --app-primary: #5b9bd5;
+  --app-primary-hover: #6babf0;
+  --app-card-bg: #1e2a3a;
+  --app-card-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  --app-card-hover-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  --app-input-bg: #1e2a3a;
+  --app-scrollbar-thumb: #444;
+  --app-overlay-bg: rgba(0, 0, 0, 0.6);
+}
+
+.theme-sepia {
+  --app-bg: #f4ecd8;
+  --app-text: #5b4636;
+  --app-text-secondary: #8b7355;
+  --app-sidebar-bg: #ede0c8;
+  --app-sidebar-hover: #e5d5b5;
+  --app-border: #d4c5a9;
+  --app-primary: #8b7355;
+  --app-primary-hover: #9b8365;
+  --app-card-bg: #faf3e6;
+  --app-card-shadow: 0 1px 4px rgba(139, 115, 85, 0.15);
+  --app-card-hover-shadow: 0 4px 16px rgba(139, 115, 85, 0.25);
+  --app-input-bg: #faf3e6;
+  --app-scrollbar-thumb: #c4b896;
+}
+
+.theme-eye-care {
+  --app-bg: #cce8cf;
+  --app-text: #333333;
+  --app-text-secondary: #5a7a5a;
+  --app-sidebar-bg: #b8dcbb;
+  --app-sidebar-hover: #a8d0ab;
+  --app-border: #a0c8a3;
+  --app-primary: #4a8c5c;
+  --app-primary-hover: #5a9c6c;
+  --app-card-bg: #d5edd8;
+  --app-card-shadow: 0 1px 4px rgba(74, 140, 92, 0.15);
+  --app-card-hover-shadow: 0 4px 16px rgba(74, 140, 92, 0.25);
+  --app-input-bg: #d5edd8;
+  --app-scrollbar-thumb: #a0c8a3;
+}
+
+.theme-ink {
+  --app-bg: #ffffff;
+  --app-text: #000000;
+  --app-text-secondary: #555555;
+  --app-sidebar-bg: #f5f5f5;
+  --app-sidebar-hover: #e8e8e8;
+  --app-border: #cccccc;
+  --app-primary: #000000;
+  --app-primary-hover: #333333;
+  --app-card-bg: #ffffff;
+  --app-card-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+  --app-card-hover-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  --app-input-bg: #ffffff;
+  --app-scrollbar-thumb: #999;
+}

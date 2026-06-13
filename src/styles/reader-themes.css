@@ -1,0 +1,44 @@
+.reader-theme-light {
+  --reader-bg: #ffffff;
+  --reader-text: #333333;
+  --reader-text-secondary: #666666;
+  --reader-font: 'system-ui', -apple-system, sans-serif;
+  --reader-selection: rgba(74, 144, 217, 0.3);
+  --reader-link: #4a90d9;
+}
+
+.reader-theme-dark {
+  --reader-bg: #1e1e2e;
+  --reader-text: #cdd6f4;
+  --reader-text-secondary: #a6adc8;
+  --reader-font: 'system-ui', -apple-system, sans-serif;
+  --reader-selection: rgba(91, 155, 213, 0.3);
+  --reader-link: #89b4fa;
+}
+
+.reader-theme-sepia {
+  --reader-bg: #f4ecd8;
+  --reader-text: #5b4636;
+  --reader-text-secondary: #8b7355;
+  --reader-font: 'Georgia', 'Noto Serif SC', 'Source Han Serif SC', serif;
+  --reader-selection: rgba(139, 115, 85, 0.3);
+  --reader-link: #8b7355;
+}
+
+.reader-theme-eyeCare {
+  --reader-bg: #cce8cf;
+  --reader-text: #333333;
+  --reader-text-secondary: #5a7a5a;
+  --reader-font: 'system-ui', -apple-system, sans-serif;
+  --reader-selection: rgba(74, 140, 92, 0.3);
+  --reader-link: #4a8c5c;
+}
+
+.reader-theme-ink {
+  --reader-bg: #ffffff;
+  --reader-text: #000000;
+  --reader-text-secondary: #444444;
+  --reader-font: 'Georgia', 'Noto Serif SC', 'Source Han Serif SC', serif;
+  --reader-selection: rgba(0, 0, 0, 0.2);
+  --reader-link: #000000;
+}
