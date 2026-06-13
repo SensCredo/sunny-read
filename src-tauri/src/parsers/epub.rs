@@ -7,7 +7,6 @@ use quick_xml::events::Event;
 use uuid::Uuid;
 
 use crate::models::{BookMetadata, ChapterInfo};
-use super::encoding::strip_html;
 
 pub struct EpubParser;
 
@@ -251,11 +250,6 @@ impl EpubParser {
             .or_else(|_| Self::read_zip_entry_by_suffix(&mut archive, href))?;
 
         Ok(content)
-    }
-
-    pub fn read_chapter_text(file_path: &Path, href: &str) -> Result<String, String> {
-        let html = Self::read_chapter(file_path, href)?;
-        Ok(strip_html(&html))
     }
 
     pub fn find_opf_path_static(archive: &mut ZipArchive<fs::File>) -> Result<String, String> {

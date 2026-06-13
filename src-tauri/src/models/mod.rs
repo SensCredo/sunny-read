@@ -32,23 +32,3 @@ pub struct ChapterContent {
     pub content: String,
     pub word_count: u32,
 }
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SearchMatch {
-    pub book_id: String,
-    pub chapter_id: String,
-    pub chapter_title: String,
-    pub text: String,
-    pub context_before: String,
-    pub context_after: String,
-    pub position: usize,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ReadingPosition {
-    pub book_id: String,
-    pub chapter_id: Option<String>,
-    pub cfi: Option<String>,
-    pub character_offset: usize,
-    pub percentage: f64,
-}
