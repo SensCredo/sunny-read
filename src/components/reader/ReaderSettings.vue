@@ -103,6 +103,27 @@
           >双栏</n-button>
         </n-button-group>
       </div>
+
+      <div class="setting-group">
+        <label class="setting-label">翻页动画 <span v-if="!isPaginated" class="hint-only-paged">（仅翻页模式有效）</span></label>
+        <n-button-group size="small" :class="{ disabled: !isPaginated }">
+          <n-button
+            :type="readerStore.settings.pageAnimation === 'flip' ? 'primary' : 'default'"
+            :disabled="!isPaginated"
+            @click="isPaginated && readerStore.updateSettings({ pageAnimation: 'flip' })"
+          >仿真翻书</n-button>
+          <n-button
+            :type="readerStore.settings.pageAnimation === 'slide' ? 'primary' : 'default'"
+            :disabled="!isPaginated"
+            @click="isPaginated && readerStore.updateSettings({ pageAnimation: 'slide' })"
+          >平滑滑动</n-button>
+          <n-button
+            :type="readerStore.settings.pageAnimation === 'none' ? 'primary' : 'default'"
+            :disabled="!isPaginated"
+            @click="isPaginated && readerStore.updateSettings({ pageAnimation: 'none' })"
+          >无动画</n-button>
+        </n-button-group>
+      </div>
     </div>
   </n-popover>
 </template>

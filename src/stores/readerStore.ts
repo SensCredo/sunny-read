@@ -12,7 +12,7 @@ export const useReaderStore = defineStore('reader', () => {
   const toc = ref<TocEntry[]>([])
   const currentChapter = ref<TocEntry | null>(null)
   const position = ref<ReadingPosition>({ bookId: '', chapterId: null, cfi: null, characterOffset: 0, percentage: 0 })
-  const settings = ref<ReaderSettings>({ fontFamily: 'system', fontSize: 18, lineHeight: 1.8, marginHorizontal: 20, marginVertical: 16, theme: 'light', readingMode: 'scroll', columnCount: 1 })
+  const settings = ref<ReaderSettings>({ fontFamily: 'system', fontSize: 18, lineHeight: 1.8, marginHorizontal: 20, marginVertical: 16, theme: 'light', readingMode: 'scroll', columnCount: 1, pageAnimation: 'flip' })
   const content = ref('')
   const isLoading = ref(false)
   const isReaderOpen = ref(false)
@@ -89,6 +89,7 @@ export const useReaderStore = defineStore('reader', () => {
         theme: settingsStore.settings.defaultReaderTheme,
         readingMode: settingsStore.settings.defaultReadingMode,
         columnCount: 1,
+        pageAnimation: 'flip',
       }
       await loadReaderSettings()
 

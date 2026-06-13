@@ -11,6 +11,7 @@ export type SortDirection = 'asc' | 'desc'
 export type ReaderTheme = 'light' | 'dark' | 'sepia' | 'eyeCare' | 'ink'
 export type FontFamily = 'system' | 'serif' | 'sans-serif' | 'mono' | 'kaiti' | 'songti' | 'heiti' | 'yuanti'
 export type ReadingMode = 'scroll' | 'paginated'
+export type PageAnimation = 'none' | 'slide' | 'flip'
 export type AppTheme = 'light' | 'dark' | 'system'
 
 // Core data models
@@ -64,6 +65,7 @@ export interface ReaderSettings {
   theme: ReaderTheme
   readingMode: ReadingMode
   columnCount: number
+  pageAnimation: PageAnimation
 }
 
 export interface Bookmark {

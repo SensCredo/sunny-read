@@ -1,9 +1,11 @@
 <template>
-  <div class="epub-wrapper" :class="{ paginated: isPaginated }" ref="wrapperRef">
+  <div class="epub-wrapper" :class="[{ paginated: isPaginated }, `theme-${s.theme}`]" ref="wrapperRef">
     <template v-if="isPaginated">
       <div class="page-clip" ref="pageClipRef">
         <div ref="contentRef" class="epub-page-content" :style="contentStyle" v-html="readerStore.content" />
       </div>
+      <div class="page-vignette" />
+      <div v-if="s.columnCount === 2" class="book-spine" />
       <div v-if="!measured" class="measuring-hint">计算页数中...</div>
       <template v-if="measured">
         <div class="click-left" @click="flipPage(-1)" />
@@ -98,19 +100,116 @@ function applyPos() {
   const el = contentRef.value
   const clip = pageClipRef.value
   if (!el || !clip) return
+  el.style.transition = 'none'
   el.style.transform = `translateX(-${pageIndex.value * clip.clientWidth}px)`
 }
 
+function savePct() {
+  const pct = pageIndex.value / Math.max(1, totalPages.value - 1)
+  readerStore.setPosition({ percentage: Math.min(1, (readerStore.currentChapterIndex + pct) / Math.max(1, readerStore.toc.length)) })
+}
+
 // ---- FLIP ----
+let animating = false
 function flipPage(dir: number) {
-  if (!measured.value || totalPages.value <= 0) return
+  if (animating || !measured.value || totalPages.value <= 0) return
   const next = pageIndex.value + dir
   if (next < 0) { readerStore.navigatePrev(); return }
   if (next >= totalPages.value) { readerStore.navigateNext(); return }
-  pageIndex.value = next
-  applyPos()
-  const pct = pageIndex.value / Math.max(1, totalPages.value - 1)
-  readerStore.setPosition({ percentage: Math.min(1, (readerStore.currentChapterIndex + pct) / Math.max(1, readerStore.toc.length)) })
+
+  const clip = pageClipRef.value
+  const el = contentRef.value
+  if (!clip || !el) return
+  const mode = s.value.pageAnimation
+
+  const commit = () => {
+    pageIndex.value = next
+    el.style.transition = 'none'
+    el.style.transform = `translateX(-${next * clip.clientWidth}px)`
+    savePct()
+  }
+
+  if (mode === 'none') { commit(); return }
+
+  if (mode === 'slide') {
+    animating = true
+    pageIndex.value = next
+    el.style.transition = 'transform 0.38s cubic-bezier(0.22,0.61,0.36,1)'
+    el.style.transform = `translateX(-${next * clip.clientWidth}px)`
+    savePct()
+    window.setTimeout(() => { animating = false }, 400)
+    return
+  }
+
+  // flip: single-leaf page turn hinged at the spine (left edge).
+  // One page folds away/in while the other stays put underneath.
+  animating = true
+  const wrap = wrapperRef.value
+  if (!wrap) { commit(); animating = false; return }
+  const w = clip.clientWidth
+  const dur = 480
+  const bg = BG[s.value.theme] ?? '#fff'
+  const isDual = s.value.columnCount === 2
+
+  const makeLeaf = (pageToShow: number): HTMLElement => {
+    const leaf = document.createElement('div')
+    if (isDual) {
+      // Right half only — hinge at center spine
+      leaf.style.cssText = `position:absolute;left:50%;top:0;right:0;bottom:0;z-index:5;`
+        + `transform-origin:left center;backface-visibility:hidden;overflow:hidden;will-change:transform;`
+        + `box-shadow:-4px 0 20px rgba(0,0,0,0.18);background:${bg};`
+    } else {
+      leaf.style.cssText = `position:absolute;inset:0;z-index:5;transform-origin:left center;`
+        + `backface-visibility:hidden;overflow:hidden;will-change:transform;`
+        + `box-shadow:2px 0 18px rgba(0,0,0,0.16);background:${bg};`
+    }
+    const clone = el.cloneNode(true) as HTMLElement
+    clone.style.transition = 'none'
+    if (isDual) {
+      // Shift the clone so the right column of pageToShow aligns with leaf's left edge
+      clone.style.position = 'absolute'
+      clone.style.width = `${w}px`
+      clone.style.transform = `translateX(-${pageToShow * w + w / 2}px)`
+    } else {
+      clone.style.transform = `translateX(-${pageToShow * w}px)`
+    }
+    leaf.appendChild(clone)
+    const shade = document.createElement('div')
+    shade.style.cssText = `position:absolute;inset:0;pointer-events:none;opacity:0;`
+      + `background:linear-gradient(to right,rgba(0,0,0,0) 45%,rgba(0,0,0,0.32) 100%);`
+    leaf.appendChild(shade)
+    return leaf
+  }
+
+  if (dir > 0) {
+    // forward: outgoing page folds away to the left, revealing next underneath
+    const leaf = makeLeaf(pageIndex.value)
+    leaf.style.transform = 'rotateY(0deg)'
+    wrap.appendChild(leaf)
+    commit()
+    const shade = leaf.lastElementChild as HTMLElement
+    requestAnimationFrame(() => {
+      leaf.style.transition = `transform ${dur}ms cubic-bezier(0.42,0,0.78,0.5)`
+      leaf.style.transform = 'rotateY(-92deg)'
+      shade.style.transition = `opacity ${dur}ms ease-in`
+      shade.style.opacity = '0.5'
+    })
+    window.setTimeout(() => { leaf.remove(); animating = false }, dur + 40)
+  } else {
+    // backward: incoming (prev) page unfolds from the left onto the pane
+    const leaf = makeLeaf(next)
+    leaf.style.transform = 'rotateY(-92deg)'
+    const shade = leaf.lastElementChild as HTMLElement
+    shade.style.opacity = '0.5'
+    wrap.appendChild(leaf)
+    requestAnimationFrame(() => {
+      leaf.style.transition = `transform ${dur}ms cubic-bezier(0.22,0.5,0.58,1)`
+      leaf.style.transform = 'rotateY(0deg)'
+      shade.style.transition = `opacity ${dur}ms ease-out`
+      shade.style.opacity = '0'
+    })
+    window.setTimeout(() => { commit(); leaf.remove(); animating = false }, dur + 40)
+  }
 }
 
 // ---- WATCHERS ----
@@ -136,13 +235,46 @@ onUnmounted(() => { ro?.disconnect() })
 
 <style scoped>
 .epub-wrapper { height: 100%; position: relative; background: var(--reader-bg); overflow: auto; }
-.epub-wrapper.paginated { overflow: hidden; }
+.epub-wrapper.paginated { overflow: hidden; perspective: 2000px; }
 .epub-iframe { width: 100%; height: 100%; border: none; display: block; }
 .page-clip { height: 100%; width: 100%; overflow: hidden; position: relative; }
-.epub-page-content { width: 100%; }
+.epub-page-content { width: 100%; will-change: transform; }
 .epub-page-content :deep(img) { max-width: 100%; height: auto; }
+.epub-page-content :deep(p) { margin: 0 0 0.8em; text-align: justify; }
+.epub-page-content :deep(h1),
+.epub-page-content :deep(h2),
+.epub-page-content :deep(h3) { line-height: 1.4; margin: 1em 0 0.6em; }
+
+/* Soft page-edge shading for paper depth */
+.page-vignette {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  box-shadow: inset 0 0 36px rgba(0, 0, 0, 0.05);
+}
+/* Center book spine for dual-column */
+.book-spine {
+  position: absolute; top: 0; bottom: 0; left: 50%; width: 40px;
+  transform: translateX(-50%); z-index: 2; pointer-events: none;
+  background: linear-gradient(to right,
+    rgba(0,0,0,0) 0%, rgba(0,0,0,0.06) 38%, rgba(0,0,0,0.12) 50%,
+    rgba(0,0,0,0.06) 62%, rgba(0,0,0,0) 100%);
+}
+/* Dark themes use highlight instead of shadow */
+.theme-dark .page-vignette,
+.theme-ink .page-vignette { box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.28); }
+.theme-dark .book-spine {
+  background: linear-gradient(to right,
+    rgba(0,0,0,0) 0%, rgba(0,0,0,0.22) 38%, rgba(0,0,0,0.4) 50%,
+    rgba(0,0,0,0.22) 62%, rgba(0,0,0,0) 100%);
+}
+
 .click-left, .click-right { position: absolute; top: 0; bottom: 0; width: 50%; z-index: 3; cursor: pointer; }
 .click-left { left: 0; } .click-right { right: 0; }
-.page-indicator { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); font-size: 12px; color: #888; background: rgba(255,255,255,0.85); padding: 2px 12px; border-radius: 10px; z-index: 4; pointer-events: none; }
-.measuring-hint { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); font-size: 12px; color: #999; z-index: 4; pointer-events: none; }
+.page-indicator {
+  position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+  font-size: 12px; color: var(--reader-fg, #888); opacity: 0.7;
+  background: rgba(127,127,127,0.12); backdrop-filter: blur(6px);
+  padding: 3px 14px; border-radius: 11px; z-index: 4; pointer-events: none;
+  letter-spacing: 0.5px;
+}
+.measuring-hint { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); font-size: 12px; color: #999; z-index: 4; pointer-events: none; }
 </style>
