@@ -91,10 +91,17 @@ function doMeasure() {
   const el = contentRef.value
   const clip = pageClipRef.value
   if (!el || !clip) return
-  const pageW = clip.clientWidth
-  const contentW = el.scrollWidth
-  if (contentW <= 20 || pageW <= 0) return
-  totalPages.value = Math.max(1, Math.round(contentW / pageW))
+  const clipH = clip.clientHeight
+  if (clipH <= 0) return
+
+  el.style.setProperty('column-count', '1', 'important')
+  el.style.setProperty('height', 'auto', 'important')
+  const totalH = el.scrollHeight
+  el.style.removeProperty('column-count')
+  el.style.removeProperty('height')
+
+  if (totalH <= 20) return
+  totalPages.value = Math.max(1, Math.ceil(totalH / (clipH * settings.value.columnCount)))
   if (pageIndex.value >= totalPages.value) pageIndex.value = totalPages.value - 1
   measured.value = true
   applyPos()
