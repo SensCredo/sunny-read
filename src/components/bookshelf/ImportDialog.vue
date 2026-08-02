@@ -14,7 +14,7 @@
               <template #icon><n-icon><FolderOpenOutline /></n-icon></template>
               选择文件
             </n-button>
-            <p class="hint">支持 EPUB, TXT, MD 格式</p>
+            <p class="hint">支持 EPUB, TXT, MD, AZW3 格式</p>
           </div>
         </n-tab-pane>
         <n-tab-pane name="folder" tab="批量导入">
@@ -79,7 +79,7 @@ async function openFileDialog(): Promise<void> {
   try {
     const selected = await open({
       multiple: true,
-      filters: [{ name: '电子书', extensions: ['epub', 'txt', 'md', 'markdown'] }],
+      filters: [{ name: '电子书', extensions: ['epub', 'txt', 'md', 'markdown', 'azw3'] }],
     })
     if (selected) {
       const paths = (Array.isArray(selected) ? selected : [selected])

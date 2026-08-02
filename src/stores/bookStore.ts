@@ -84,8 +84,8 @@ export const useBookStore = defineStore('book', () => {
 
       await bookQueries.insertBook(db, book)
 
-      // Extract cover as base64 for EPUB files
-      if (meta.format === 'epub') {
+      // Extract cover as base64 for EPUB/AZW3 files
+      if (meta.format === 'epub' || meta.format === 'azw3') {
         try {
           const coverDataUrl = await invoke<string>('extract_cover', { filePath })
           if (coverDataUrl) {

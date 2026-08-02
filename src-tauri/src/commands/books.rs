@@ -1,5 +1,6 @@
 use std::path::Path;
 use crate::models::BookMetadata;
+use crate::parsers::azw3::Azw3Parser;
 use crate::parsers::epub::EpubParser;
 use crate::parsers::txt::TxtParser;
 use serde::Serialize;
@@ -32,6 +33,10 @@ pub async fn diagnose_file(file_path: String) -> Result<DiagnoseResult, String> 
             Ok(meta) => (true, format!("Title: '{}', Author: '{}', Chapters: {}", meta.title, meta.author, meta.chapters.len())),
             Err(e) => (false, format!("Parse error: {}", e)),
         },
+        "azw3" => match Azw3Parser::parse(path) {
+            Ok(meta) => (true, format!("Title: '{}', Author: '{}', Chapters: {}", meta.title, meta.author, meta.chapters.len())),
+            Err(e) => (false, format!("Parse error: {}", e)),
+        },
         "txt" | "md" | "markdown" => match TxtParser::parse(path) {
             Ok(meta) => (true, format!("Title: '{}', Chapters: {}", meta.title, meta.chapters.len())),
             Err(e) => (false, format!("Parse error: {}", e)),
@@ -52,6 +57,7 @@ pub async fn parse_book(file_path: String) -> Result<BookMetadata, String> {
 
     match ext.as_str() {
         "epub" => EpubParser::parse(path),
+        "azw3" => Azw3Parser::parse(path),
         "txt" | "md" | "markdown" => TxtParser::parse(path),
         _ => Err(format!("Unsupported format: {}", ext)),
     }
@@ -60,7 +66,7 @@ pub async fn parse_book(file_path: String) -> Result<BookMetadata, String> {
 #[tauri::command]
 pub async fn parse_folder(folder_path: String) -> Result<Vec<FolderEntry>, String> {
     let mut results = Vec::new();
-    let supported = ["epub", "txt", "md", "markdown"];
+    let supported = ["epub", "txt", "md", "markdown", "azw3"];
 
     fn walk_dir(dir: &Path, results: &mut Vec<FolderEntry>, supported: &[&str]) {
         if let Ok(entries) = std::fs::read_dir(dir) {

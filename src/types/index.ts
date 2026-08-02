@@ -1,5 +1,5 @@
 // Book format types
-export type BookFormat = 'epub' | 'txt' | 'pdf' | 'mobi' | 'cbz'
+export type BookFormat = 'epub' | 'txt' | 'pdf' | 'mobi' | 'cbz' | 'azw3'
 export type BookStatus = 'unread' | 'reading' | 'finished' | 'abandoned'
 
 // Bookshelf types

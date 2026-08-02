@@ -3,6 +3,7 @@ use std::io::Read;
 use std::path::Path;
 use base64::{Engine, engine::general_purpose::STANDARD as B64};
 use crate::models::ChapterContent;
+use crate::parsers::azw3::Azw3Parser;
 use crate::parsers::epub::EpubParser;
 use crate::parsers::txt::TxtParser;
 
@@ -18,6 +19,7 @@ pub async fn read_chapter(
             let html = EpubParser::read_chapter(path, &href)?;
             embed_epub_images(path, &href, &html)
         }
+        "azw3" => Azw3Parser::read_chapter(path, &href)?,
         "txt" => {
             let parts: Vec<&str> = href.split(':').collect();
             if parts.len() == 3 && parts[0] == "offset" {
@@ -136,7 +138,11 @@ fn normalize_path(path: &str) -> String {
 #[tauri::command]
 pub async fn extract_cover(file_path: String) -> Result<String, String> {
     let path = Path::new(&file_path);
-    if path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase() != "epub" {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    if ext == "azw3" {
+        return Azw3Parser::extract_cover(path);
+    }
+    if ext != "epub" {
         return Ok(String::new());
     }
 

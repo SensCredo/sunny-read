@@ -5,7 +5,7 @@ const migrations: string[] = [
     author TEXT DEFAULT '',
     cover_path TEXT,
     file_path TEXT NOT NULL UNIQUE,
-    format TEXT NOT NULL CHECK(format IN ('epub','txt','pdf','mobi','cbz')),
+    format TEXT NOT NULL CHECK(format IN ('epub','txt','pdf','mobi','cbz','azw3')),
     file_size INTEGER NOT NULL DEFAULT 0,
     import_date TEXT NOT NULL DEFAULT (datetime('now')),
     last_read TEXT,
