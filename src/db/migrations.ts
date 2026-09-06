@@ -105,6 +105,9 @@ const migrations: string[] = [
     content,
     tokenize='unicode61'
   )`,
+
+  // 阅读统计按（书, 日）聚合为一行，UPSERT 依赖该唯一索引
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_reading_stats_book_date ON reading_stats(book_id, date)`,
 ]
 
 export default migrations

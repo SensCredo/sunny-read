@@ -1,6 +1,9 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { ReadingStat } from '@/types'
+import { getDb } from '@/db'
+import { getReadingStats, insertReadingStat } from '@/db/queries/reading'
+import { localDateString } from '@/utils/date'
 
 export const useStatisticsStore = defineStore('statistics', () => {
   const stats = ref<ReadingStat[]>([])
@@ -19,26 +22,28 @@ export const useStatisticsStore = defineStore('statistics', () => {
     return days.size
   })
 
-  const averageReadingSpeed = computed(() => {
-    const totalPages = totalPagesRead.value
-    const totalHours = totalReadingTime.value / 3600
-    return totalHours > 0 ? Math.round(totalPages / totalHours) : 0
+  const todaySeconds = computed(() => {
+    const key = localDateString()
+    return stats.value
+      .filter(s => s.date === key)
+      .reduce((sum, s) => sum + s.durationSeconds, 0)
   })
 
+  const averageDailySeconds = computed(() => {
+    const days = readingDays.value
+    return days > 0 ? Math.round(totalReadingTime.value / days) : 0
+  })
+
+  // 今天没读不断签，从昨天开始回溯连续天数
   const readingStreak = computed(() => {
-    if (!stats.value.length) return 0
-    const sortedDates = [...new Set(stats.value.map(s => s.date).sort())]
+    const days = new Set(stats.value.map(s => s.date))
+    if (!days.size) return 0
+    const cursor = new Date()
+    if (!days.has(localDateString(cursor))) cursor.setDate(cursor.getDate() - 1)
     let streak = 0
-    const today = new Date().toISOString().split('T')[0]
-    let checkDate = new Date(today)
-    for (let i = sortedDates.length - 1; i >= 0; i--) {
-      const expected = checkDate.toISOString().split('T')[0]
-      if (sortedDates[i] === expected) {
-        streak++
-        checkDate.setDate(checkDate.getDate() - 1)
-      } else if (sortedDates[i] < expected) {
-        break
-      }
+    while (days.has(localDateString(cursor))) {
+      streak++
+      cursor.setDate(cursor.getDate() - 1)
     }
     return streak
   })
@@ -46,26 +51,37 @@ export const useStatisticsStore = defineStore('statistics', () => {
   async function loadStats(): Promise<void> {
     loading.value = true
     try {
-      // Phase 7: load from DB
+      const db = await getDb()
+      stats.value = await getReadingStats(db)
+    } catch (e) {
+      console.error('Failed to load reading stats:', e)
     } finally {
       loading.value = false
     }
   }
 
-  async function recordReadingSession(bookId: string, durationSeconds: number, pagesRead: number): Promise<void> {
-    const date = new Date().toISOString().split('T')[0]
-    stats.value.push({
-      id: crypto.randomUUID(),
-      bookId,
-      date,
-      durationSeconds,
-      pagesRead,
-    })
+  // 阅读计时入库：按（书, 日）UPSERT 累加，并同步内存聚合供即时展示
+  async function recordReadingSession(bookId: string, durationSeconds: number, pagesRead = 0): Promise<void> {
+    if (durationSeconds <= 0) return
+    const date = localDateString()
+    try {
+      const db = await getDb()
+      await insertReadingStat(db, { id: crypto.randomUUID(), bookId, date, durationSeconds, pagesRead })
+    } catch (e) {
+      console.error('Failed to record reading session:', e)
+    }
+    const existing = stats.value.find(s => s.bookId === bookId && s.date === date)
+    if (existing) {
+      existing.durationSeconds += durationSeconds
+      existing.pagesRead += pagesRead
+    } else {
+      stats.value.push({ id: crypto.randomUUID(), bookId, date, durationSeconds, pagesRead })
+    }
   }
 
   return {
     stats, loading, totalReadingTime, totalPagesRead,
-    readingDays, averageReadingSpeed, readingStreak,
+    readingDays, todaySeconds, averageDailySeconds, readingStreak,
     loadStats, recordReadingSession,
   }
 })

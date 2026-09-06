@@ -32,8 +32,14 @@ export const useBookmarkStore = defineStore('bookmark', () => {
     }
   }
 
-  async function addBookmark(bookmark: Omit<Bookmark, 'id' | 'createdAt'>): Promise<Bookmark | null> {
+  // 同书同章同位置视为重复；created=false 时 bookmark 为已存在的书签
+  async function addBookmark(bookmark: Omit<Bookmark, 'id' | 'createdAt'>): Promise<{ created: boolean; bookmark: Bookmark | null }> {
     try {
+      const existing = bookmarks.value.find(
+        b => b.bookId === bookmark.bookId && b.chapterId === bookmark.chapterId && b.position === bookmark.position
+      )
+      if (existing) return { created: false, bookmark: existing }
+
       const db = await getDb()
       const newBookmark: Bookmark = {
         ...bookmark,
@@ -42,10 +48,10 @@ export const useBookmarkStore = defineStore('bookmark', () => {
       }
       await notesQueries.insertBookmark(db, newBookmark)
       bookmarks.value.unshift(newBookmark)
-      return newBookmark
+      return { created: true, bookmark: newBookmark }
     } catch (e) {
       console.error('Failed to add bookmark:', e)
-      return null
+      return { created: false, bookmark: null }
     }
   }
 
@@ -61,6 +67,8 @@ export const useBookmarkStore = defineStore('bookmark', () => {
 
   async function editBookmark(id: string, partial: Partial<Bookmark>): Promise<void> {
     try {
+      const db = await getDb()
+      await notesQueries.updateBookmark(db, id, partial)
       const idx = bookmarks.value.findIndex(b => b.id === id)
       if (idx >= 0) {
         bookmarks.value[idx] = { ...bookmarks.value[idx], ...partial }

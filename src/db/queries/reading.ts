@@ -47,12 +47,24 @@ export async function getReadingStats(
   }
 
   sql += ' ORDER BY date DESC'
-  return db.select<ReadingStat[]>(sql, params)
+  const rows = await db.select<Array<Record<string, unknown>>>(sql, params)
+  return rows.map(row => ({
+    id: (row.id ?? '') as string,
+    bookId: (row.book_id ?? row.bookId ?? '') as string,
+    date: (row.date ?? '') as string,
+    durationSeconds: Number(row.duration_seconds ?? row.durationSeconds ?? 0),
+    pagesRead: Number(row.pages_read ?? row.pagesRead ?? 0),
+  }))
 }
 
+// 按（书, 日）UPSERT 累加，重放安全；依赖 idx_reading_stats_book_date 唯一索引
 export async function insertReadingStat(db: Database, stat: ReadingStat): Promise<void> {
   await db.execute(
-    'INSERT INTO reading_stats (id, book_id, date, duration_seconds, pages_read) VALUES (?, ?, ?, ?, ?)',
+    `INSERT INTO reading_stats (id, book_id, date, duration_seconds, pages_read)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(book_id, date) DO UPDATE SET
+       duration_seconds = duration_seconds + excluded.duration_seconds,
+       pages_read = pages_read + excluded.pages_read`,
     [stat.id, stat.bookId, stat.date, stat.durationSeconds, stat.pagesRead]
   )
 }

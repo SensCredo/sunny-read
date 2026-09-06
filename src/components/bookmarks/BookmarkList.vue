@@ -1,7 +1,7 @@
 <template>
   <div class="bookmark-list">
-    <div v-if="loading" class="center-hint">加载中...</div>
-    <div v-else-if="bookmarks.length === 0" class="center-hint">暂无书签</div>
+    <div v-if="loading" class="center-hint">{{ t('common.loading') }}</div>
+    <div v-else-if="bookmarks.length === 0" class="center-hint">{{ t('bookmarks.empty') }}</div>
     <div
       v-for="bm in bookmarks"
       :key="bm.id"
@@ -12,14 +12,19 @@
         <n-icon size="16" color="var(--app-primary)">
           <Bookmark />
         </n-icon>
-        <span class="bm-title">{{ bm.title || '未命名书签' }}</span>
+        <span class="bm-title">{{ bm.title || t('bookmarks.unnamed') }}</span>
       </div>
       <div v-if="bm.note" class="bm-note">{{ bm.note }}</div>
       <div class="bm-footer">
         <span class="bm-date">{{ formatDate(bm.createdAt) }}</span>
         <div class="bm-actions">
-          <n-button text size="tiny" @click.stop="$emit('edit', bm)">编辑</n-button>
-          <n-button text size="tiny" type="error" @click.stop="$emit('delete', bm.id)">删除</n-button>
+          <n-button text size="tiny" @click.stop="$emit('edit', bm)">{{ t('common.edit') }}</n-button>
+          <n-popconfirm @positive-click="$emit('delete', bm.id)">
+            <template #trigger>
+              <n-button text size="tiny" type="error" @click.stop>{{ t('common.delete') }}</n-button>
+            </template>
+            {{ t('bookmarks.deleteConfirm') }}
+          </n-popconfirm>
         </div>
       </div>
     </div>
@@ -27,8 +32,12 @@
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n'
 import { Bookmark } from '@vicons/ionicons5'
+import { parseDbDate } from '@/utils/date'
 import type { Bookmark as BookmarkType } from '@/types'
+
+const { t, locale } = useI18n()
 
 defineProps<{ bookmarks: BookmarkType[]; loading?: boolean }>()
 defineEmits<{
@@ -38,7 +47,10 @@ defineEmits<{
 }>()
 
 function formatDate(d: string): string {
-  return new Date(d).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  const date = parseDbDate(d)
+  return date
+    ? date.toLocaleString(locale.value, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+    : ''
 }
 </script>
 

@@ -51,6 +51,7 @@ declare module 'vue' {
     NoteCard: typeof import('./components/notes/NoteCard.vue')['default']
     NoteExportDialog: typeof import('./components/notes/NoteExportDialog.vue')['default']
     NoteList: typeof import('./components/notes/NoteList.vue')['default']
+    NPopconfirm: typeof import('naive-ui')['NPopconfirm']
     NPopover: typeof import('naive-ui')['NPopover']
     NProgress: typeof import('naive-ui')['NProgress']
     NRadio: typeof import('naive-ui')['NRadio']

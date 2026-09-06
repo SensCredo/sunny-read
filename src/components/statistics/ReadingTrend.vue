@@ -1,6 +1,6 @@
 <template>
   <div class="reading-trend">
-    <h4 class="chart-title">近30天阅读趋势</h4>
+    <h4 class="chart-title">{{ t('statistics.trend') }}</h4>
     <div class="bar-chart">
       <div
         v-for="(day, idx) in last30Days"
@@ -11,7 +11,7 @@
           <div
             class="bar"
             :style="{ height: getBarHeight(day) + '%' }"
-            :title="`${day.date}: ${getMinutes(day.date)} 分钟`"
+            :title="`${day.date}: ${getMinutes(day.date)}`"
           />
         </div>
         <span class="bar-label">{{ day.label }}</span>
@@ -22,8 +22,11 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useStatisticsStore } from '@/stores/statisticsStore'
+import { localDateString } from '@/utils/date'
 
+const { t } = useI18n()
 const store = useStatisticsStore()
 
 const dailyTotals = computed(() => {
@@ -39,9 +42,8 @@ const last30Days = computed(() => {
   for (let i = 29; i >= 0; i--) {
     const d = new Date()
     d.setDate(d.getDate() - i)
-    const dateStr = d.toISOString().split('T')[0]
     days.push({
-      date: dateStr,
+      date: localDateString(d),
       label: `${d.getMonth() + 1}/${d.getDate()}`,
     })
   }
@@ -63,7 +65,7 @@ function getBarHeight(day: { date: string }): number {
 }
 
 function getMinutes(date: string): string {
-  return `${Math.round((dailyTotals.value.get(date) || 0) / 60)} 分钟`
+  return `${Math.round((dailyTotals.value.get(date) || 0) / 60)} ${t('statistics.minutes')}`
 }
 </script>
 

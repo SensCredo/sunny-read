@@ -22,7 +22,12 @@ onMounted(async () => {
   if (!bookId) { router.push('/'); return }
   const book = bookStore.getBookById(bookId)
   if (!book) { router.push('/'); return }
-  await readerStore.openBook(bookId)
+  // 支持从书签页等外部入口直达章节内位置（?chapter=<id>&frac=<0~1>）
+  const chapterId = (route.query.chapter as string) || null
+  const fracRaw = parseFloat(route.query.frac as string)
+  const frac = Number.isFinite(fracRaw) ? Math.min(0.999, Math.max(0, fracRaw)) : null
+  const target = chapterId ? { chapterId, frac } : undefined
+  await readerStore.openBook(bookId, target)
   if (book.status === 'unread') {
     await bookStore.updateBookMeta(bookId, { status: 'reading' })
   }

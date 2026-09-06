@@ -1,41 +1,49 @@
 import { ref, onUnmounted } from 'vue'
 
-export function useReadingTimer(onTick: (elapsedSeconds: number) => void) {
-  const startTime = ref<number | null>(null)
-  const elapsedSeconds = ref(0)
+// 计时器以「增量上报」工作：每 30 秒 tick 上报一次自上次上报以来的流逝秒数；
+// pause/stop 时把不足一个 tick 的尾段立即上报，窗口失焦切碎的小段也不会丢失。
+export function useReadingTimer(onTick: (incrementSeconds: number) => void) {
   const isRunning = ref(false)
+  let startTime: number | null = null
+  let recordedSeconds = 0
   let interval: ReturnType<typeof setInterval> | null = null
+
+  function flushPending(): void {
+    if (startTime == null) return
+    const total = Math.floor((Date.now() - startTime) / 1000)
+    const pending = total - recordedSeconds
+    if (pending > 0) {
+      recordedSeconds += pending
+      onTick(pending)
+    }
+  }
 
   function start(): void {
     if (isRunning.value) return
-    startTime.value = Date.now()
+    startTime = Date.now()
+    recordedSeconds = 0
     isRunning.value = true
-    interval = setInterval(() => {
-      elapsedSeconds.value = Math.floor((Date.now() - startTime.value!) / 1000)
-      onTick(elapsedSeconds.value)
-    }, 30000) // tick every 30 seconds
+    interval = setInterval(flushPending, 30000)
   }
 
   function pause(): void {
     if (!isRunning.value) return
     isRunning.value = false
+    flushPending()
     if (interval) {
       clearInterval(interval)
       interval = null
     }
   }
 
-  function stop(): number {
+  function stop(): void {
     pause()
-    const final = startTime.value ? Math.floor((Date.now() - startTime.value) / 1000) : 0
-    startTime.value = null
-    elapsedSeconds.value = 0
-    return final
+    startTime = null
   }
 
   onUnmounted(() => {
     stop()
   })
 
-  return { elapsedSeconds, isRunning, start, pause, stop }
+  return { isRunning, start, pause, stop }
 }

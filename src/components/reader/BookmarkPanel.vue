@@ -1,36 +1,59 @@
 <template>
   <div class="bookmark-panel">
-    <n-button size="small" block secondary @click="addBookmark" :loading="adding">
+    <n-button size="small" block secondary @click="quickAddBookmark">
       <template #icon><n-icon><BookmarkOutline /></n-icon></template>
-      添加书签
+      {{ t('bookmarks.add') }}
     </n-button>
-    <div v-if="readerBookmarks.length === 0" class="empty-hint">暂无书签</div>
+    <div v-if="readerBookmarks.length === 0" class="empty-hint">{{ t('bookmarks.empty') }}</div>
     <div
       v-for="bm in readerBookmarks"
       :key="bm.id"
       class="bookmark-item"
       @click="goTo(bm)"
     >
-      <div class="bm-title">{{ bm.title || '未命名书签' }}</div>
+      <div class="bm-title">{{ bm.title || t('bookmarks.unnamed') }}</div>
       <div v-if="bm.note" class="bm-note">{{ bm.note }}</div>
       <div class="bm-actions">
         <span class="bm-date">{{ formatDate(bm.createdAt) }}</span>
-        <n-button text size="tiny" type="error" @click.stop="remove(bm.id)">删除</n-button>
+        <div class="bm-buttons">
+          <n-button text size="tiny" @click.stop="openEdit(bm)">{{ t('common.edit') }}</n-button>
+          <n-popconfirm @positive-click="remove(bm.id)">
+            <template #trigger>
+              <n-button text size="tiny" type="error" @click.stop>{{ t('common.delete') }}</n-button>
+            </template>
+            {{ t('bookmarks.deleteConfirm') }}
+          </n-popconfirm>
+        </div>
       </div>
     </div>
+
+    <BookmarkEditDialog
+      v-model:show="showEdit"
+      :bookmark="editingBookmark"
+      @save="handleSave"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { BookmarkOutline } from '@vicons/ionicons5'
 import { useReaderStore } from '@/stores/readerStore'
 import { useBookmarkStore } from '@/stores/bookmarkStore'
+import { useQuickBookmark } from '@/composables/useQuickBookmark'
+import { parseBookmarkPosition } from '@/utils/bookmark'
+import { parseDbDate } from '@/utils/date'
+import BookmarkEditDialog from '@/components/bookmarks/BookmarkEditDialog.vue'
 import type { Bookmark } from '@/types'
 
+const { t, locale } = useI18n()
 const readerStore = useReaderStore()
 const bookmarkStore = useBookmarkStore()
-const adding = ref(false)
+const { quickAddBookmark } = useQuickBookmark()
+
+const showEdit = ref(false)
+const editingBookmark = ref<Bookmark | null>(null)
 
 const readerBookmarks = computed(() =>
   readerStore.currentBook
@@ -44,28 +67,23 @@ onMounted(async () => {
   }
 })
 
-async function addBookmark(): Promise<void> {
-  if (!readerStore.currentBook) return
-  adding.value = true
-  try {
-    const chapter = readerStore.currentChapter
-    await bookmarkStore.addBookmark({
-      bookId: readerStore.currentBook.id,
-      chapterId: chapter?.id || null,
-      position: String(readerStore.position.characterOffset),
-      title: chapter?.title || '',
-      note: '',
-    })
-  } finally {
-    adding.value = false
-  }
+function goTo(bm: Bookmark): void {
+  void jump(bm)
 }
 
-function goTo(bm: Bookmark): void {
-  if (bm.chapterId) {
-    const chapter = readerStore.flatToc.find(c => c.id === bm.chapterId)
-    if (chapter) readerStore.loadChapterContent(chapter)
-  }
+async function jump(bm: Bookmark): Promise<void> {
+  await readerStore.goToBookmark(bm.chapterId, parseBookmarkPosition(bm.position))
+  readerStore.sidebarOpen = false
+}
+
+function openEdit(bm: Bookmark): void {
+  editingBookmark.value = bm
+  showEdit.value = true
+}
+
+async function handleSave(title: string, note: string): Promise<void> {
+  if (!editingBookmark.value) return
+  await bookmarkStore.editBookmark(editingBookmark.value.id, { title, note })
 }
 
 async function remove(id: string): Promise<void> {
@@ -73,8 +91,8 @@ async function remove(id: string): Promise<void> {
 }
 
 function formatDate(dateStr: string): string {
-  if (!dateStr) return ''
-  return new Date(dateStr).toLocaleDateString('zh-CN')
+  const d = parseDbDate(dateStr)
+  return d ? d.toLocaleString(locale.value, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
 }
 </script>
 
@@ -86,5 +104,6 @@ function formatDate(dateStr: string): string {
 .bm-title { font-size: 14px; font-weight: 500; }
 .bm-note { font-size: 12px; color: var(--app-text-secondary); margin-top: 4px; }
 .bm-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+.bm-buttons { display: flex; gap: 4px; }
 .bm-date { font-size: 11px; color: var(--app-text-secondary); }
 </style>

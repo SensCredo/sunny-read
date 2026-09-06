@@ -2,25 +2,25 @@
   <n-modal
     :show="show"
     @update:show="$emit('update:show', $event)"
-    title="编辑书签"
+    :title="t('bookmarks.edit')"
     style="width: 400px"
   >
     <div class="edit-dialog">
       <n-input
         v-model:value="editTitle"
-        placeholder="书签标题"
+        :placeholder="t('bookmarks.titlePlaceholder')"
         class="edit-field"
       />
       <n-input
         v-model:value="editNote"
         type="textarea"
-        placeholder="添加备注..."
+        :placeholder="t('bookmarks.notePlaceholder')"
         :rows="3"
         class="edit-field"
       />
       <div class="edit-actions">
-        <n-button @click="$emit('update:show', false)">取消</n-button>
-        <n-button type="primary" @click="save">保存</n-button>
+        <n-button @click="$emit('update:show', false)">{{ t('common.cancel') }}</n-button>
+        <n-button type="primary" @click="save">{{ t('common.save') }}</n-button>
       </div>
     </div>
   </n-modal>
@@ -28,7 +28,10 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import type { Bookmark } from '@/types'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   show: boolean

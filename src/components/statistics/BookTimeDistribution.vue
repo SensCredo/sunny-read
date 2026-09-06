@@ -1,7 +1,7 @@
 <template>
   <div class="book-distribution">
-    <h4 class="chart-title">书籍阅读时间分布</h4>
-    <div v-if="bookStats.length === 0" class="empty-hint">暂无数据</div>
+    <h4 class="chart-title">{{ t('statistics.distribution') }}</h4>
+    <div v-if="bookStats.length === 0" class="empty-hint">{{ t('common.noResults') }}</div>
     <div v-else class="dist-list">
       <div
         v-for="(item, idx) in bookStats"
@@ -23,9 +23,11 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useStatisticsStore } from '@/stores/statisticsStore'
 import { useBookStore } from '@/stores/bookStore'
 
+const { t } = useI18n()
 const statsStore = useStatisticsStore()
 const bookStore = useBookStore()
 
@@ -39,7 +41,7 @@ const bookStats = computed(() => {
       existing.seconds += stat.durationSeconds
     } else {
       map.set(stat.bookId, {
-        title: book?.title || '未知书籍',
+        title: book?.title || t('common.unknownBook'),
         seconds: stat.durationSeconds,
       })
     }
@@ -63,8 +65,8 @@ function getBarWidth(seconds: number): number {
 function formatMinutes(seconds: number): string {
   const hours = Math.floor(seconds / 3600)
   const mins = Math.round((seconds % 3600) / 60)
-  if (hours > 0) return `${hours}时${mins}分`
-  return `${mins}分钟`
+  if (hours > 0) return `${hours}${t('statistics.hourShort')}${mins}${t('statistics.minuteShort')}`
+  return `${mins} ${t('statistics.minutes')}`
 }
 </script>
 

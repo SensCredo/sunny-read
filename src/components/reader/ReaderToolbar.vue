@@ -16,6 +16,9 @@
       </n-button-group>
     </div>
     <div class="toolbar-right">
+      <n-button text class="chrome-btn" @click="quickAddBookmark" title="添加书签 (Ctrl+D)">
+        <template #icon><n-icon><AddCircleOutline /></n-icon></template>
+      </n-button>
       <n-button text class="chrome-btn" @click="readerStore.toggleSidebar('toc')" title="目录 (Ctrl+T)">
         <template #icon><n-icon><ListOutline /></n-icon></template>
       </n-button>
@@ -33,13 +36,15 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowBackOutline, ListOutline, SearchOutline, BookmarkOutline } from '@vicons/ionicons5'
+import { ArrowBackOutline, ListOutline, SearchOutline, BookmarkOutline, AddCircleOutline } from '@vicons/ionicons5'
 import { useReaderStore } from '@/stores/readerStore'
+import { useQuickBookmark } from '@/composables/useQuickBookmark'
 import ReaderSettings from './ReaderSettings.vue'
 
 defineProps<{ visible: boolean }>()
 const router = useRouter()
 const readerStore = useReaderStore()
+const { quickAddBookmark } = useQuickBookmark()
 const pinned = ref(false)
 
 function goBack(): void {

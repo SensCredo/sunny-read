@@ -1,6 +1,6 @@
 <template>
   <div class="reading-calendar">
-    <h4 class="chart-title">阅读日历</h4>
+    <h4 class="chart-title">{{ t('statistics.calendar') }}</h4>
     <div class="calendar-grid">
       <div class="week-labels">
         <span v-for="d in dayLabels" :key="d" class="day-label">{{ d }}</span>
@@ -22,20 +22,35 @@
       </div>
     </div>
     <div class="calendar-legend">
-      <span>少</span>
+      <span>{{ t('statistics.less') }}</span>
       <div class="legend-bar" />
-      <span>多</span>
+      <span>{{ t('statistics.more') }}</span>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useStatisticsStore } from '@/stores/statisticsStore'
+import { localDateString } from '@/utils/date'
 
+const { t, locale } = useI18n()
 const store = useStatisticsStore()
 
-const dayLabels = ['日', '一', '二', '三', '四', '五', '六']
+// 周标签从周日开始（与网格 rowIdx 对应），按当前语言本地化
+const dayLabels = computed(() => {
+  const fmt = new Intl.DateTimeFormat(locale.value, { weekday: 'short' })
+  return [0, 1, 2, 3, 4, 5, 6].map(d => fmt.format(new Date(2024, 0, 7 + d))) // 2024-01-07 为周日
+})
+
+function cellDate(weekOffset: number, dayOfWeek: number): Date {
+  const today = new Date()
+  const dayMs = 86400000
+  const d = new Date(today.getTime() - weekOffset * 7 * dayMs)
+  d.setDate(d.getDate() - d.getDay() + dayOfWeek)
+  return d
+}
 
 const dailyData = computed(() => {
   const map = new Map<string, number>()
@@ -46,12 +61,7 @@ const dailyData = computed(() => {
 })
 
 function getCellColor(weekOffset: number, dayOfWeek: number): string {
-  const today = new Date()
-  const dayMs = 86400000
-  const startOfWeek = new Date(today.getTime() - weekOffset * 7 * dayMs)
-  startOfWeek.setDate(startOfWeek.getDate() - startOfWeek.getDay() + dayOfWeek)
-  const dateStr = startOfWeek.toISOString().split('T')[0]
-
+  const dateStr = localDateString(cellDate(weekOffset, dayOfWeek))
   const seconds = dailyData.value.get(dateStr) || 0
   if (seconds === 0) return 'var(--app-border)'
   if (seconds < 600) return '#9be9a8'
@@ -61,13 +71,9 @@ function getCellColor(weekOffset: number, dayOfWeek: number): string {
 }
 
 function getCellTitle(weekOffset: number, dayOfWeek: number): string {
-  const today = new Date()
-  const dayMs = 86400000
-  const startOfWeek = new Date(today.getTime() - weekOffset * 7 * dayMs)
-  startOfWeek.setDate(startOfWeek.getDate() - startOfWeek.getDay() + dayOfWeek)
-  const dateStr = startOfWeek.toISOString().split('T')[0]
+  const dateStr = localDateString(cellDate(weekOffset, dayOfWeek))
   const minutes = Math.round((dailyData.value.get(dateStr) || 0) / 60)
-  return `${dateStr}: ${minutes} 分钟`
+  return `${dateStr}: ${minutes} ${t('statistics.minutes')}`
 }
 </script>
 

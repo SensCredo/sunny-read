@@ -1,28 +1,32 @@
 <template>
   <DefaultLayout>
     <div class="stats-page">
-      <h1 class="page-title">阅读统计</h1>
+      <h1 class="page-title">{{ t('statistics.title') }}</h1>
 
       <div class="stats-cards">
         <div class="stat-card">
           <div class="stat-value">{{ formatDuration(statsStore.totalReadingTime) }}</div>
-          <div class="stat-label">总阅读时长</div>
+          <div class="stat-label">{{ t('statistics.totalTime') }}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value">{{ formatDuration(statsStore.todaySeconds) }}</div>
+          <div class="stat-label">{{ t('statistics.today') }}</div>
         </div>
         <div class="stat-card">
           <div class="stat-value">{{ statsStore.readingDays }}</div>
-          <div class="stat-label">阅读天数</div>
+          <div class="stat-label">{{ t('statistics.readingDays') }}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value">{{ statsStore.readingStreak }} {{ t('statistics.days') }}</div>
+          <div class="stat-label">{{ t('statistics.streak') }}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value">{{ formatDuration(statsStore.averageDailySeconds) }}</div>
+          <div class="stat-label">{{ t('statistics.dailyAverage') }}</div>
         </div>
         <div class="stat-card">
           <div class="stat-value">{{ finishedCount }}</div>
-          <div class="stat-label">已读书籍</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-value">{{ statsStore.readingStreak }} 天</div>
-          <div class="stat-label">连续阅读</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-value">{{ statsStore.averageReadingSpeed }} 页/时</div>
-          <div class="stat-label">阅读速度</div>
+          <div class="stat-label">{{ t('statistics.booksRead') }}</div>
         </div>
       </div>
 
@@ -44,6 +48,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
+import { useI18n } from 'vue-i18n'
 import DefaultLayout from '@/layouts/DefaultLayout.vue'
 import ReadingCalendar from '@/components/statistics/ReadingCalendar.vue'
 import ReadingTrend from '@/components/statistics/ReadingTrend.vue'
@@ -51,6 +56,7 @@ import BookTimeDistribution from '@/components/statistics/BookTimeDistribution.v
 import { useStatisticsStore } from '@/stores/statisticsStore'
 import { useBookStore } from '@/stores/bookStore'
 
+const { t } = useI18n()
 const statsStore = useStatisticsStore()
 const bookStore = useBookStore()
 
@@ -61,9 +67,9 @@ const finishedCount = computed(() =>
 function formatDuration(seconds: number): string {
   const hours = Math.floor(seconds / 3600)
   const mins = Math.round((seconds % 3600) / 60)
-  if (hours >= 10) return `${hours} 小时`
-  if (hours > 0) return `${hours}时${mins}分`
-  return `${mins} 分钟`
+  if (hours >= 10) return `${hours}${t('statistics.hourShort')}`
+  if (hours > 0) return `${hours}${t('statistics.hourShort')}${mins}${t('statistics.minuteShort')}`
+  return `${mins} ${t('statistics.minutes')}`
 }
 
 onMounted(async () => {

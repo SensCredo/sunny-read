@@ -67,7 +67,8 @@ export const useReaderStore = defineStore('reader', () => {
   }
 
   // ---- Book lifecycle ----
-  async function openBook(bookId: string): Promise<void> {
+  // target：外部跳转目标（如书签），优先于上次阅读进度恢复
+  async function openBook(bookId: string, target?: { chapterId: string | null; frac: number | null }): Promise<void> {
     isReaderOpen.value = true; isLoading.value = true
     try {
       const db = await getDb()
@@ -98,9 +99,13 @@ export const useReaderStore = defineStore('reader', () => {
       // 滚动模式只有单栏有意义，清理持久化的脏状态
       if (settings.value.readingMode === 'scroll') settings.value.columnCount = 1
 
-      const target = findChapterForPosition(chapters, progress)
-      if (target) await loadChapterContent(target)
-      else if (toc.value.length > 0) await loadChapterContent(toc.value[0])
+      const targetChapter = target?.chapterId ? chapters.find(c => c.id === target.chapterId) : undefined
+      const t = targetChapter ?? findChapterForPosition(chapters, progress)
+      if (t) {
+        // 初次渲染时 resolveInitialFrac 优先消费 seekFrac，渲染器据此恢复章节内位置
+        if (targetChapter && target?.frac != null) seekFrac.value = target.frac
+        await loadChapterContent(t)
+      } else if (toc.value.length > 0) await loadChapterContent(toc.value[0])
     } finally { isLoading.value = false }
   }
 
@@ -152,6 +157,23 @@ export const useReaderStore = defineStore('reader', () => {
     await loadChapterContent(target)
   }
 
+  // 书签跳转：章节 + 章节内比例（frac 为 null 时退化为章节开头）
+  async function goToBookmark(chapterId: string | null, frac: number | null): Promise<void> {
+    const chapter = (chapterId && flatToc.value.find(c => c.id === chapterId)) || toc.value[0]
+    if (!chapter) return
+    if (frac == null) {
+      await loadChapterContent(chapter)
+      return
+    }
+    if (currentChapter.value && currentChapter.value.id === chapter.id) {
+      seekFrac.value = frac
+      seekTick.value++
+      return
+    }
+    seekFrac.value = frac
+    await loadChapterContent(chapter)
+  }
+
   function toggleSidebar(tab?: 'toc' | 'search' | 'bookmarks') {
     if (tab) {
       if (sidebarOpen.value && sidebarTab.value === tab) sidebarOpen.value = false
@@ -175,7 +197,7 @@ export const useReaderStore = defineStore('reader', () => {
     } catch (e) { console.error('Failed to save progress:', e) }
   }
 
-  return { currentBook, toc, currentChapter, position, settings, content, isLoading, isReaderOpen, sidebarOpen, sidebarTab, seekFrac, seekTick, currentChapterIndex, hasNextChapter, hasPrevChapter, flatToc, openBook, closeBook, loadChapterContent, navigateNext, navigatePrev, setPosition, seekToRatio, updateSettings, toggleSidebar, flushProgress }
+  return { currentBook, toc, currentChapter, position, settings, content, isLoading, isReaderOpen, sidebarOpen, sidebarTab, seekFrac, seekTick, currentChapterIndex, hasNextChapter, hasPrevChapter, flatToc, openBook, closeBook, loadChapterContent, navigateNext, navigatePrev, setPosition, seekToRatio, goToBookmark, updateSettings, toggleSidebar, flushProgress }
 })
 
 function buildTocTree(chapters: TocEntry[]): TocEntry[] {

@@ -18,8 +18,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
+import { ref, onUnmounted, computed, watch } from 'vue'
 import { useReaderStore } from '@/stores/readerStore'
+import { useStatisticsStore } from '@/stores/statisticsStore'
 import ReaderToolbar from './ReaderToolbar.vue'
 import ReaderContent from './ReaderContent.vue'
 import ReadingProgressBar from './ReadingProgressBar.vue'
@@ -30,8 +31,12 @@ import { useReaderKeyboard } from '@/composables/useReaderKeyboard'
 import { emitReaderFlip } from '@/composables/readerBus'
 import { useReadingTimer } from '@/composables/useReadingTimer'
 import { useWindowFocus } from '@/composables/useWindowFocus'
+import { useIdleDetection } from '@/composables/useIdleDetection'
+import { useQuickBookmark } from '@/composables/useQuickBookmark'
 
 const readerStore = useReaderStore()
+const statsStore = useStatisticsStore()
+const { quickAddBookmark } = useQuickBookmark()
 const toolbarVisible = ref(true)
 const mainRef = ref<HTMLElement | null>(null)
 let hideTimer: ReturnType<typeof setTimeout> | null = null
@@ -66,6 +71,11 @@ const keyboardActions = computed(() => {
       description: '搜索',
     },
     {
+      key: 'd', ctrlKey: true,
+      handler: () => quickAddBookmark(),
+      description: '添加书签',
+    },
+    {
       key: 'b', ctrlKey: true,
       handler: () => readerStore.toggleSidebar('bookmarks'),
       description: '书签',
@@ -87,25 +97,27 @@ const keyboardActions = computed(() => {
 
 useReaderKeyboard(keyboardActions)
 
-// Reading timer
-const { start, pause } = useReadingTimer((elapsed) => {
-  // Record reading time every 30 seconds
-  if (elapsed > 0 && elapsed % 30 === 0) {
-    // Phase 7: record to statistics
+// Reading timer：每段增量秒数入库（按书按日 UPSERT 累加）
+const { start, pause } = useReadingTimer((incrementSeconds) => {
+  if (readerStore.currentBook && incrementSeconds > 0) {
+    void statsStore.recordReadingSession(readerStore.currentBook.id, incrementSeconds)
   }
 })
 
 const { isFocused } = useWindowFocus()
+const { isIdle, notifyActivity } = useIdleDetection()
 
-// Start/pause timer based on focus
-watch(isFocused, (focused) => {
-  if (focused) start()
+// iframe 内的滚动/翻页事件不会冒泡到父窗口，用 position 变化作为阅读活动信号
+watch(
+  () => `${readerStore.position.characterOffset}|${readerStore.position.cfi}`,
+  () => notifyActivity()
+)
+
+// 有焦点且未挂机才计时；immediate 兼顾挂载时启动
+watch([isFocused, isIdle], ([focused, idle]) => {
+  if (focused && !idle) start()
   else pause()
-})
-
-onMounted(() => {
-  start()
-})
+}, { immediate: true })
 
 onUnmounted(() => {
   pause()
