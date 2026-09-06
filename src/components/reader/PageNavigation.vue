@@ -1,13 +1,14 @@
 <template>
-  <div class="page-navigation">
-    <div class="nav-area nav-prev" @click="$emit('prev')">
-      <n-icon v-if="hasPrev" size="24" class="nav-icon">
+  <!-- 翻页模式下整屏左右均为翻页热区（含章节边界自动跨章），不再叠加章导航 -->
+  <div v-if="!paginated" class="page-navigation">
+    <div v-if="hasPrev" class="nav-area nav-prev" title="上一章" @click="$emit('prev')">
+      <n-icon size="22" class="nav-icon">
         <ChevronBackOutline />
       </n-icon>
     </div>
     <div class="nav-center" />
-    <div class="nav-area nav-next" @click="$emit('next')">
-      <n-icon v-if="hasNext" size="24" class="nav-icon">
+    <div v-if="hasNext" class="nav-area nav-next" title="下一章" @click="$emit('next')">
+      <n-icon size="22" class="nav-icon">
         <ChevronForwardOutline />
       </n-icon>
     </div>
@@ -20,6 +21,7 @@ import { ChevronBackOutline, ChevronForwardOutline } from '@vicons/ionicons5'
 defineProps<{
   hasPrev: boolean
   hasNext: boolean
+  paginated: boolean
 }>()
 
 defineEmits<{
@@ -31,17 +33,18 @@ defineEmits<{
 <style scoped>
 .page-navigation {
   position: absolute;
-  top: 0;
+  /* 热区只占垂直中部，避免遮挡顶部工具栏与底部进度条 */
+  top: 25%;
   left: 0;
   right: 0;
-  bottom: 0;
+  bottom: 25%;
   display: flex;
   pointer-events: none;
   z-index: 5;
 }
 
 .nav-area {
-  width: 60px;
+  width: 48px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -56,7 +59,8 @@ defineEmits<{
 }
 
 .nav-icon {
-  background: var(--app-card-bg);
+  background: var(--reader-chrome-bg, var(--app-card-bg));
+  color: var(--reader-text, var(--app-text));
   border-radius: 50%;
   padding: 8px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);

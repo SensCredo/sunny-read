@@ -5,6 +5,9 @@
   --reader-font: 'system-ui', -apple-system, sans-serif;
   --reader-selection: rgba(74, 144, 217, 0.3);
   --reader-link: #4a90d9;
+  --reader-chrome-bg: rgba(255, 255, 255, 0.92);
+  --reader-chrome-border: rgba(0, 0, 0, 0.08);
+  --reader-chrome-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
 }
 
 .reader-theme-dark {
@@ -14,6 +17,9 @@
   --reader-font: 'system-ui', -apple-system, sans-serif;
   --reader-selection: rgba(91, 155, 213, 0.3);
   --reader-link: #89b4fa;
+  --reader-chrome-bg: rgba(30, 30, 46, 0.92);
+  --reader-chrome-border: rgba(255, 255, 255, 0.1);
+  --reader-chrome-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
 }
 
 .reader-theme-sepia {
@@ -23,6 +29,9 @@
   --reader-font: 'Georgia', 'Noto Serif SC', 'Source Han Serif SC', serif;
   --reader-selection: rgba(139, 115, 85, 0.3);
   --reader-link: #8b7355;
+  --reader-chrome-bg: rgba(244, 236, 216, 0.94);
+  --reader-chrome-border: rgba(91, 70, 54, 0.14);
+  --reader-chrome-shadow: 0 2px 12px rgba(91, 70, 54, 0.1);
 }
 
 .reader-theme-eyeCare {
@@ -32,6 +41,9 @@
   --reader-font: 'system-ui', -apple-system, sans-serif;
   --reader-selection: rgba(74, 140, 92, 0.3);
   --reader-link: #4a8c5c;
+  --reader-chrome-bg: rgba(204, 232, 207, 0.94);
+  --reader-chrome-border: rgba(51, 51, 51, 0.12);
+  --reader-chrome-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
 }
 
 .reader-theme-ink {
@@ -41,4 +53,7 @@
   --reader-font: 'Georgia', 'Noto Serif SC', 'Source Han Serif SC', serif;
   --reader-selection: rgba(0, 0, 0, 0.2);
   --reader-link: #000000;
+  --reader-chrome-bg: rgba(255, 255, 255, 0.96);
+  --reader-chrome-border: rgba(0, 0, 0, 0.16);
+  --reader-chrome-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
 }

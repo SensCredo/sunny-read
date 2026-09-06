@@ -27,6 +27,8 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useReaderStore } from '@/stores/readerStore'
 import { usePageFlip } from '@/composables/usePageFlip'
+import { onReaderFlip } from '@/composables/readerBus'
+import { READER_BG as BG, READER_FG as FG, READER_FF as FF, bookPercentage } from '@/composables/readerTheme'
 
 const readerStore = useReaderStore()
 const wrapperRef = ref<HTMLElement | null>(null)
@@ -39,19 +41,6 @@ const measured = ref(false)
 
 const settings = computed(() => readerStore.settings)
 const isPaginated = computed(() => settings.value.readingMode === 'paginated')
-
-const BG: Record<string,string> = { light:'#fff', dark:'#1e1e2e', sepia:'#f4ecd8', eyeCare:'#cce8cf', ink:'#fff' }
-const FG: Record<string,string> = { light:'#333', dark:'#cdd6f4', sepia:'#5b4636', eyeCare:'#333', ink:'#000' }
-const FF: Record<string,string> = {
-  system: '-apple-system,"PingFang SC","Microsoft YaHei",sans-serif',
-  serif: '"Noto Serif SC","Source Han Serif SC",Georgia,"SimSun",serif',
-  'sans-serif': '-apple-system,"PingFang SC",sans-serif',
-  mono: '"JetBrains Mono","Fira Code","Source Code Pro",monospace',
-  kaiti: '"KaiTi","STKaiti","楷体","AR PL UKai CN",serif',
-  songti: '"SimSun","STSong","宋体","NSimSun","AR PL UMing CN",serif',
-  heiti: '"SimHei","STHeiti","黑体","Microsoft YaHei",sans-serif',
-  yuanti: '"Yuanti SC","STYuanti","圆体","PingFang SC",sans-serif',
-}
 
 const readerStyle = computed(() => ({
   background: BG[settings.value.theme] || '#fff',
@@ -68,11 +57,11 @@ const contentStyle = computed(() => ({
   ...(isPaginated.value ? {
     columnCount: settings.value.columnCount,
     columnGap: '40px',
-    columnFill: 'auto',
+    columnFill: 'auto' as const,
     height: '100%',
-    boxSizing: 'border-box',
+    boxSizing: 'border-box' as const,
   } : {
-    maxWidth: '800px',
+    maxWidth: '80%',
     margin: '0 auto',
   }),
 }))
@@ -86,7 +75,11 @@ function onScroll(): void {
   const el = scrollRef.value
   if (!el) return
   const ratio = Math.min(1, Math.max(0, el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight)))
-  readerStore.setPosition({ characterOffset: Math.floor(el.scrollTop), percentage: ratio, cfi: `frac:${ratio.toFixed(5)}` })
+  readerStore.setPosition({
+    characterOffset: Math.floor(el.scrollTop),
+    percentage: bookPercentage(readerStore.currentChapterIndex, ratio, readerStore.toc.length),
+    cfi: `frac:${ratio.toFixed(5)}`,
+  })
 }
 
 // ---- 章节内位置恢复：cfi 字段存 "frac:<0~1>" 的章节内进度 ----
@@ -97,6 +90,16 @@ function readSavedFrac(): number | null {
     if (Number.isFinite(v) && v > 0) return Math.min(1, v)
   }
   return null
+}
+
+// 进度条 seek 优先于已保存位置；同章 seek 直接应用，跨章 seek 由内容 watch 消费
+function takeSeekFrac(): number | null {
+  if (readerStore.seekFrac != null) {
+    const v = readerStore.seekFrac
+    readerStore.seekFrac = null
+    return v
+  }
+  return readSavedFrac()
 }
 
 let pendingFrac: number | null = null
@@ -141,7 +144,7 @@ function savePct() {
   readerStore.setPosition({
     characterOffset: 0,
     cfi: `frac:${frac.toFixed(5)}`,
-    percentage: Math.min(1, (readerStore.currentChapterIndex + frac) / Math.max(1, readerStore.toc.length)),
+    percentage: bookPercentage(readerStore.currentChapterIndex, frac, readerStore.toc.length),
   })
 }
 
@@ -167,31 +170,38 @@ function flipPage(dir: number) {
 }
 
 // ---- WATCHERS ----
-// 滚动模式下按保存的像素偏移恢复阅读位置
+// 滚动模式下按保存的像素偏移或 seek 比例恢复阅读位置
 function restoreScroll(): void {
   const el = scrollRef.value
   if (!el) return
+  const frac = readerStore.seekFrac
+  if (frac != null) {
+    readerStore.seekFrac = null
+    el.scrollTop = frac * Math.max(1, el.scrollHeight - el.clientHeight)
+    return
+  }
   const saved = Math.max(0, Math.floor(readerStore.position.characterOffset || 0))
   if (saved > 0) el.scrollTop = saved
 }
 
 watch(() => readerStore.content, () => {
   measured.value = false; totalPages.value = 0; pageIndex.value = 0
-  pendingFrac = readSavedFrac()
+  pendingFrac = takeSeekFrac()
   if (isPaginated.value) nextTick(() => requestAnimationFrame(() => requestAnimationFrame(doMeasure)))
   else nextTick(restoreScroll)
 })
 watch(isPaginated, (v) => {
   if (v) {
     measured.value = false; totalPages.value = 0; pageIndex.value = 0
-    pendingFrac = readSavedFrac()
+    pendingFrac = takeSeekFrac()
     nextTick(() => requestAnimationFrame(() => requestAnimationFrame(doMeasure)))
   } else {
-    // 切到滚动模式：优先用章节内比例恢复，其次回到顶部
+    // 切到滚动模式：优先用 seek/章节内比例恢复，其次回到顶部
     nextTick(() => {
       const el = scrollRef.value
       if (!el) return
-      const frac = readSavedFrac()
+      const frac = readerStore.seekFrac ?? readSavedFrac()
+      readerStore.seekFrac = null
       el.scrollTop = frac != null ? frac * Math.max(1, el.scrollHeight - el.clientHeight) : 0
     })
   }
@@ -199,18 +209,41 @@ watch(isPaginated, (v) => {
 watch(() => settings.value.columnCount, () => {
   if (isPaginated.value) { measured.value = false; totalPages.value = 0; pageIndex.value = 0; nextTick(() => requestAnimationFrame(() => requestAnimationFrame(doMeasure))) }
 })
+// 同章 seek（进度条点击）：内容未变化，直接应用
+watch(() => readerStore.seekTick, () => {
+  const frac = readerStore.seekFrac
+  if (frac == null) return
+  readerStore.seekFrac = null
+  if (isPaginated.value) {
+    if (measured.value) {
+      pageIndex.value = Math.min(totalPages.value - 1, Math.max(0, Math.round(frac * (totalPages.value - 1))))
+      applyPos()
+      savePct()
+    } else {
+      pendingFrac = frac
+    }
+  } else {
+    const el = scrollRef.value
+    if (el) el.scrollTop = frac * Math.max(1, el.scrollHeight - el.clientHeight)
+  }
+})
 
+let offFlip: (() => void) | null = null
 let ro: ResizeObserver | null = null
 onMounted(() => {
   ro = new ResizeObserver(() => { if (isPaginated.value && measured.value) doMeasure() })
   if (wrapperRef.value) ro.observe(wrapperRef.value)
+  offFlip = onReaderFlip((dir) => { if (isPaginated.value) flipPage(dir) })
   // 组件挂载时 content 已就绪（isLoading 结束后才挂载），content 的 watch 不会对
   // 初始值触发，因此首次进入书籍的进度恢复必须在这里做
-  pendingFrac = readSavedFrac()
+  pendingFrac = takeSeekFrac()
   if (isPaginated.value) nextTick(() => requestAnimationFrame(() => requestAnimationFrame(doMeasure)))
   else nextTick(restoreScroll)
 })
-onUnmounted(() => { ro?.disconnect() })
+onUnmounted(() => {
+  ro?.disconnect()
+  offFlip?.()
+})
 </script>
 
 <style scoped>
@@ -246,7 +279,7 @@ onUnmounted(() => { ro?.disconnect() })
 .click-left { left: 0; } .click-right { right: 0; }
 .page-indicator {
   position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
-  font-size: 12px; color: var(--reader-fg, #888); opacity: 0.7;
+  font-size: 12px; color: var(--reader-text-secondary, #888); opacity: 0.7;
   background: rgba(127,127,127,0.12); backdrop-filter: blur(6px);
   padding: 3px 14px; border-radius: 11px; z-index: 4; pointer-events: none;
   letter-spacing: 0.5px;

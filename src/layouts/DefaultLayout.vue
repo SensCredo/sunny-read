@@ -43,6 +43,16 @@ const appThemeClass = computed(() =>
   border-right: 1px solid var(--app-border);
 }
 
+/* 让侧栏内容撑满高度，footer 的主题切换按钮才能贴到侧栏底部 */
+.app-sidebar :deep(.n-layout-sider-scroll-container) {
+  display: flex;
+  flex-direction: column;
+}
+
+.app-sidebar :deep(.app-sidebar-inner) {
+  flex: 1;
+}
+
 .app-content {
   background: var(--app-bg);
   overflow: auto;

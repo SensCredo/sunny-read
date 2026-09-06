@@ -5,6 +5,7 @@ interface KeyboardAction {
   key: string
   ctrlKey?: boolean
   shiftKey?: boolean
+  altKey?: boolean
   handler: () => void
   description: string
 }
@@ -12,9 +13,13 @@ interface KeyboardAction {
 export function useReaderKeyboard(actions: Ref<KeyboardAction[]>) {
   function handleKeydown(e: KeyboardEvent): void {
     for (const action of actions.value) {
-      const ctrlMatch = action.ctrlKey === undefined || action.ctrlKey === e.ctrlKey || action.ctrlKey === e.metaKey
+      // 未声明修饰键的动作要求事件必须"裸"按下，避免被 Ctrl/Alt/Win 组合误触
+      const ctrlMatch = action.ctrlKey === undefined
+        ? !e.ctrlKey && !e.metaKey
+        : action.ctrlKey === e.ctrlKey || action.ctrlKey === e.metaKey
+      const altMatch = action.altKey ?? !e.altKey
       const shiftMatch = action.shiftKey === undefined || action.shiftKey === e.shiftKey
-      if (e.key === action.key && ctrlMatch && shiftMatch) {
+      if (e.key === action.key && ctrlMatch && altMatch && shiftMatch) {
         e.preventDefault()
         action.handler()
         return

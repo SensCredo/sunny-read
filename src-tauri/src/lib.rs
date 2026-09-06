@@ -17,6 +17,7 @@ pub fn run() {
             commands::books::parse_folder,
             commands::books::diagnose_file,
             commands::reader::read_chapter,
+            commands::reader::search_book,
             commands::reader::extract_cover,
         ])
         .run(tauri::generate_context!())

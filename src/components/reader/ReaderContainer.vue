@@ -9,6 +9,7 @@
     <PageNavigation
       :has-prev="readerStore.hasPrevChapter"
       :has-next="readerStore.hasNextChapter"
+      :paginated="readerStore.settings.readingMode === 'paginated'"
       @prev="readerStore.navigatePrev()"
       @next="readerStore.navigateNext()"
     />
@@ -26,6 +27,7 @@ import PageNavigation from './PageNavigation.vue'
 import ReaderSidebar from './ReaderSidebar.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import { useReaderKeyboard } from '@/composables/useReaderKeyboard'
+import { emitReaderFlip } from '@/composables/readerBus'
 import { useReadingTimer } from '@/composables/useReadingTimer'
 import { useWindowFocus } from '@/composables/useWindowFocus'
 
@@ -43,41 +45,45 @@ function onMouseMove(): void {
   }, 3000)
 }
 
-// Keyboard shortcuts
-const keyboardActions = computed(() => [
-  {
-    key: 'ArrowLeft',
-    handler: () => readerStore.navigatePrev(),
-    description: '上一章',
-  },
-  {
-    key: 'ArrowRight',
-    handler: () => readerStore.navigateNext(),
-    description: '下一章',
-  },
-  {
-    key: 'f', ctrlKey: true,
-    handler: () => readerStore.toggleSidebar('search'),
-    description: '搜索',
-  },
-  {
-    key: 'b', ctrlKey: true,
-    handler: () => readerStore.toggleSidebar('bookmarks'),
-    description: '书签',
-  },
-  {
-    key: 't', ctrlKey: true,
-    handler: () => readerStore.toggleSidebar('toc'),
-    description: '目录',
-  },
-  {
-    key: 'Escape',
-    handler: () => {
-      readerStore.sidebarOpen = false
+// Keyboard shortcuts：翻页模式下左右键翻页（渲染器在章节边界自动跨章），
+// 滚动模式下左右键直接切换章节
+const keyboardActions = computed(() => {
+  const paginated = readerStore.settings.readingMode === 'paginated'
+  return [
+    {
+      key: 'ArrowLeft',
+      handler: () => (paginated ? emitReaderFlip(-1) : readerStore.navigatePrev()),
+      description: paginated ? '上一页' : '上一章',
     },
-    description: '关闭面板',
-  },
-])
+    {
+      key: 'ArrowRight',
+      handler: () => (paginated ? emitReaderFlip(1) : readerStore.navigateNext()),
+      description: paginated ? '下一页' : '下一章',
+    },
+    {
+      key: 'f', ctrlKey: true,
+      handler: () => readerStore.toggleSidebar('search'),
+      description: '搜索',
+    },
+    {
+      key: 'b', ctrlKey: true,
+      handler: () => readerStore.toggleSidebar('bookmarks'),
+      description: '书签',
+    },
+    {
+      key: 't', ctrlKey: true,
+      handler: () => readerStore.toggleSidebar('toc'),
+      description: '目录',
+    },
+    {
+      key: 'Escape',
+      handler: () => {
+        readerStore.sidebarOpen = false
+      },
+      description: '关闭面板',
+    },
+  ]
+})
 
 useReaderKeyboard(keyboardActions)
 

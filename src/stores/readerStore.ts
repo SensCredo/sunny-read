@@ -18,6 +18,9 @@ export const useReaderStore = defineStore('reader', () => {
   const isReaderOpen = ref(false)
   const sidebarOpen = ref(false)
   const sidebarTab = ref<'toc' | 'search' | 'bookmarks'>('toc')
+  // 进度条点击跳转：目标章节内的比例；跨章由内容 watch 消费，同章由 seekTick 通知
+  const seekFrac = ref<number | null>(null)
+  const seekTick = ref(0)
   let saveTimer: ReturnType<typeof setTimeout> | null = null
 
   const currentChapterIndex = computed(() => {
@@ -92,6 +95,8 @@ export const useReaderStore = defineStore('reader', () => {
         pageAnimation: 'flip',
       }
       await loadReaderSettings()
+      // 滚动模式只有单栏有意义，清理持久化的脏状态
+      if (settings.value.readingMode === 'scroll') settings.value.columnCount = 1
 
       const target = findChapterForPosition(chapters, progress)
       if (target) await loadChapterContent(target)
@@ -130,6 +135,23 @@ export const useReaderStore = defineStore('reader', () => {
 
   function setPosition(pos: Partial<ReadingPosition>) { position.value = { ...position.value, ...pos }; scheduleProgressSave() }
 
+  // 进度条点击跳转：整书比例 → 目标章节 + 章节内比例
+  async function seekToRatio(ratio: number): Promise<void> {
+    if (!toc.value.length) return
+    const clamped = Math.min(0.999, Math.max(0, ratio))
+    const idx = Math.min(toc.value.length - 1, Math.floor(clamped * toc.value.length))
+    const frac = clamped * toc.value.length - idx
+    const target = toc.value[idx]
+    if (!target) return
+    if (currentChapter.value && target.id === currentChapter.value.id) {
+      seekFrac.value = frac
+      seekTick.value++
+      return
+    }
+    seekFrac.value = frac
+    await loadChapterContent(target)
+  }
+
   function toggleSidebar(tab?: 'toc' | 'search' | 'bookmarks') {
     if (tab) {
       if (sidebarOpen.value && sidebarTab.value === tab) sidebarOpen.value = false
@@ -153,7 +175,7 @@ export const useReaderStore = defineStore('reader', () => {
     } catch (e) { console.error('Failed to save progress:', e) }
   }
 
-  return { currentBook, toc, currentChapter, position, settings, content, isLoading, isReaderOpen, sidebarOpen, sidebarTab, currentChapterIndex, hasNextChapter, hasPrevChapter, flatToc, openBook, closeBook, loadChapterContent, navigateNext, navigatePrev, setPosition, updateSettings, toggleSidebar, flushProgress }
+  return { currentBook, toc, currentChapter, position, settings, content, isLoading, isReaderOpen, sidebarOpen, sidebarTab, seekFrac, seekTick, currentChapterIndex, hasNextChapter, hasPrevChapter, flatToc, openBook, closeBook, loadChapterContent, navigateNext, navigatePrev, setPosition, seekToRatio, updateSettings, toggleSidebar, flushProgress }
 })
 
 function buildTocTree(chapters: TocEntry[]): TocEntry[] {

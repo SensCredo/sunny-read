@@ -1,7 +1,7 @@
 <template>
   <div class="reader-toolbar" :class="{ hidden: !visible && !pinned }">
     <div class="toolbar-left">
-      <n-button text @click="goBack">
+      <n-button text class="chrome-btn" title="返回书架" @click="goBack">
         <template #icon><n-icon><ArrowBackOutline /></n-icon></template>
       </n-button>
       <span class="toolbar-title">{{ readerStore.currentBook?.title || '阅读' }}</span>
@@ -16,13 +16,13 @@
       </n-button-group>
     </div>
     <div class="toolbar-right">
-      <n-button text @click="readerStore.toggleSidebar('toc')" title="目录 (Ctrl+T)">
+      <n-button text class="chrome-btn" @click="readerStore.toggleSidebar('toc')" title="目录 (Ctrl+T)">
         <template #icon><n-icon><ListOutline /></n-icon></template>
       </n-button>
-      <n-button text @click="readerStore.toggleSidebar('search')" title="搜索 (Ctrl+F)">
+      <n-button text class="chrome-btn" @click="readerStore.toggleSidebar('search')" title="搜索 (Ctrl+F)">
         <template #icon><n-icon><SearchOutline /></n-icon></template>
       </n-button>
-      <n-button text @click="readerStore.toggleSidebar('bookmarks')" title="书签 (Ctrl+B)">
+      <n-button text class="chrome-btn" @click="readerStore.toggleSidebar('bookmarks')" title="书签 (Ctrl+B)">
         <template #icon><n-icon><BookmarkOutline /></n-icon></template>
       </n-button>
       <ReaderSettings />
@@ -49,34 +49,48 @@ function goBack(): void {
 </script>
 
 <style scoped>
+/* 半透明阅读主题色工具栏：内容从其下滚过，移动鼠标时浮现 */
 .reader-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 20px;
-  background: var(--app-card-bg);
-  border-bottom: 1px solid var(--app-border);
-  transition: opacity 0.3s, transform 0.3s;
+  gap: 12px;
+  padding: 9px 16px;
+  background: var(--reader-chrome-bg, var(--app-card-bg));
+  border-bottom: 1px solid var(--reader-chrome-border, var(--app-border));
+  box-shadow: var(--reader-chrome-shadow, none);
+  transition: opacity 0.25s ease, transform 0.25s ease;
   position: absolute;
   top: 0; left: 0; right: 0;
   z-index: 50;
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 .reader-toolbar.hidden {
   opacity: 0;
   transform: translateY(-100%);
   pointer-events: none;
 }
-.toolbar-left, .toolbar-center, .toolbar-right {
-  display: flex; align-items: center; gap: 8px;
+.toolbar-left, .toolbar-right {
+  display: flex; align-items: center; gap: 4px;
+  min-width: 0;
+}
+.toolbar-left { flex: 1; }
+.toolbar-right { flex: 1; justify-content: flex-end; }
+.toolbar-center {
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.chrome-btn {
+  color: var(--reader-text, var(--app-text));
 }
 .toolbar-title {
-  font-size: 15px; font-weight: 600; color: var(--app-text);
+  font-size: 15px; font-weight: 600; color: var(--reader-text, var(--app-text));
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  max-width: 300px; margin-left: 8px;
+  max-width: 280px; margin-left: 8px;
 }
 .chapter-label {
-  font-size: 12px; color: var(--app-text-secondary); margin-left: 12px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px;
+  font-size: 12px; color: var(--reader-text-secondary, var(--app-text-secondary)); margin-left: 10px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px;
 }
 </style>
