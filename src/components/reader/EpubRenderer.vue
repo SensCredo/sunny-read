@@ -20,6 +20,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useReaderStore } from '@/stores/readerStore'
+import { usePageFlip } from '@/composables/usePageFlip'
 
 const readerStore = useReaderStore()
 const iframeRef = ref<HTMLIFrameElement | null>(null)
@@ -110,106 +111,24 @@ function savePct() {
 }
 
 // ---- FLIP ----
-let animating = false
+const { flipTo } = usePageFlip({
+  wrapper: () => wrapperRef.value,
+  clip: () => pageClipRef.value,
+  content: () => contentRef.value,
+  mode: () => s.value.pageAnimation,
+  dual: () => s.value.columnCount === 2,
+  bg: () => BG[s.value.theme] ?? '#fff',
+  dark: () => s.value.theme === 'dark',
+  setPage: (p) => { pageIndex.value = p },
+  savePos: () => savePct(),
+})
+
 function flipPage(dir: number) {
-  if (animating || !measured.value || totalPages.value <= 0) return
+  if (!measured.value || totalPages.value <= 0) return
   const next = pageIndex.value + dir
   if (next < 0) { readerStore.navigatePrev(); return }
   if (next >= totalPages.value) { readerStore.navigateNext(); return }
-
-  const clip = pageClipRef.value
-  const el = contentRef.value
-  if (!clip || !el) return
-  const mode = s.value.pageAnimation
-
-  const commit = () => {
-    pageIndex.value = next
-    el.style.transition = 'none'
-    el.style.transform = `translateX(-${next * clip.clientWidth}px)`
-    savePct()
-  }
-
-  if (mode === 'none') { commit(); return }
-
-  if (mode === 'slide') {
-    animating = true
-    pageIndex.value = next
-    el.style.transition = 'transform 0.38s cubic-bezier(0.22,0.61,0.36,1)'
-    el.style.transform = `translateX(-${next * clip.clientWidth}px)`
-    savePct()
-    window.setTimeout(() => { animating = false }, 400)
-    return
-  }
-
-  // flip: single-leaf page turn hinged at the spine (left edge).
-  // One page folds away/in while the other stays put underneath.
-  animating = true
-  const wrap = wrapperRef.value
-  if (!wrap) { commit(); animating = false; return }
-  const w = clip.clientWidth
-  const dur = 480
-  const bg = BG[s.value.theme] ?? '#fff'
-  const isDual = s.value.columnCount === 2
-
-  const makeLeaf = (pageToShow: number): HTMLElement => {
-    const leaf = document.createElement('div')
-    if (isDual) {
-      // Right half only — hinge at center spine
-      leaf.style.cssText = `position:absolute;left:50%;top:0;right:0;bottom:0;z-index:5;`
-        + `transform-origin:left center;backface-visibility:hidden;overflow:hidden;will-change:transform;`
-        + `box-shadow:-4px 0 20px rgba(0,0,0,0.18);background:${bg};`
-    } else {
-      leaf.style.cssText = `position:absolute;inset:0;z-index:5;transform-origin:left center;`
-        + `backface-visibility:hidden;overflow:hidden;will-change:transform;`
-        + `box-shadow:2px 0 18px rgba(0,0,0,0.16);background:${bg};`
-    }
-    const clone = el.cloneNode(true) as HTMLElement
-    clone.style.transition = 'none'
-    if (isDual) {
-      // Shift the clone so the right column of pageToShow aligns with leaf's left edge
-      clone.style.position = 'absolute'
-      clone.style.width = `${w}px`
-      clone.style.transform = `translateX(-${pageToShow * w + w / 2}px)`
-    } else {
-      clone.style.transform = `translateX(-${pageToShow * w}px)`
-    }
-    leaf.appendChild(clone)
-    const shade = document.createElement('div')
-    shade.style.cssText = `position:absolute;inset:0;pointer-events:none;opacity:0;`
-      + `background:linear-gradient(to right,rgba(0,0,0,0) 45%,rgba(0,0,0,0.32) 100%);`
-    leaf.appendChild(shade)
-    return leaf
-  }
-
-  if (dir > 0) {
-    // forward: outgoing page folds away to the left, revealing next underneath
-    const leaf = makeLeaf(pageIndex.value)
-    leaf.style.transform = 'rotateY(0deg)'
-    wrap.appendChild(leaf)
-    commit()
-    const shade = leaf.lastElementChild as HTMLElement
-    requestAnimationFrame(() => {
-      leaf.style.transition = `transform ${dur}ms cubic-bezier(0.42,0,0.78,0.5)`
-      leaf.style.transform = 'rotateY(-92deg)'
-      shade.style.transition = `opacity ${dur}ms ease-in`
-      shade.style.opacity = '0.5'
-    })
-    window.setTimeout(() => { leaf.remove(); animating = false }, dur + 40)
-  } else {
-    // backward: incoming (prev) page unfolds from the left onto the pane
-    const leaf = makeLeaf(next)
-    leaf.style.transform = 'rotateY(-92deg)'
-    const shade = leaf.lastElementChild as HTMLElement
-    shade.style.opacity = '0.5'
-    wrap.appendChild(leaf)
-    requestAnimationFrame(() => {
-      leaf.style.transition = `transform ${dur}ms cubic-bezier(0.22,0.5,0.58,1)`
-      leaf.style.transform = 'rotateY(0deg)'
-      shade.style.transition = `opacity ${dur}ms ease-out`
-      shade.style.opacity = '0'
-    })
-    window.setTimeout(() => { commit(); leaf.remove(); animating = false }, dur + 40)
-  }
+  flipTo(dir, pageIndex.value, next)
 }
 
 // ---- WATCHERS ----
@@ -235,7 +154,7 @@ onUnmounted(() => { ro?.disconnect() })
 
 <style scoped>
 .epub-wrapper { height: 100%; position: relative; background: var(--reader-bg); overflow: auto; }
-.epub-wrapper.paginated { overflow: hidden; perspective: 2000px; }
+.epub-wrapper.paginated { overflow: hidden; perspective: 1600px; }
 .epub-iframe { width: 100%; height: 100%; border: none; display: block; }
 .page-clip { height: 100%; width: 100%; overflow: hidden; position: relative; }
 .epub-page-content { width: 100%; will-change: transform; }
