@@ -1,0 +1,67 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFCE55"/>
+      <stop offset="0.45" stop-color="#FF9F3E"/>
+      <stop offset="1" stop-color="#FF6A3D"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.42" r="0.62">
+      <stop offset="0" stop-color="#FFFDF2"/>
+      <stop offset="0.65" stop-color="#FFEFB7"/>
+      <stop offset="1" stop-color="#FFE08E"/>
+    </radialGradient>
+    <linearGradient id="page" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#FFF3DF"/>
+    </linearGradient>
+    <filter id="bookShadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#A63A00" flood-opacity="0.30"/>
+    </filter>
+  </defs>
+
+  <!-- rounded-square background -->
+  <rect x="0" y="0" width="1024" height="1024" rx="232" fill="url(#bg)"/>
+  <ellipse cx="300" cy="200" rx="440" ry="340" fill="url(#glow)"/>
+
+  <!-- sun rays -->
+  <g stroke="#FFF3C9" stroke-width="30" stroke-linecap="round" opacity="0.95">
+    <line x1="708" y1="470" x2="764" y2="470"/>
+    <line x1="681.7" y1="372" x2="730.2" y2="344"/>
+    <line x1="610" y1="300.2" x2="638" y2="251.8"/>
+    <line x1="512" y1="274" x2="512" y2="218"/>
+    <line x1="414" y1="300.2" x2="386" y2="251.8"/>
+    <line x1="342.3" y1="372" x2="293.8" y2="344"/>
+    <line x1="316" y1="470" x2="260" y2="470"/>
+  </g>
+
+  <!-- rising sun (lower half hides behind the book) -->
+  <circle cx="512" cy="470" r="148" fill="url(#sun)"/>
+
+  <!-- book with page-stack thickness -->
+  <g filter="url(#bookShadow)">
+    <g fill="#E9D2A4" transform="translate(0,30)">
+      <path d="M512 596 C452 566 330 556 208 572 L208 738 C330 722 452 732 512 782 Z"/>
+      <path d="M512 596 C572 566 694 556 816 572 L816 738 C694 722 572 732 512 782 Z"/>
+    </g>
+    <g fill="#F4E4C6" transform="translate(0,15)">
+      <path d="M512 596 C452 566 330 556 208 572 L208 738 C330 722 452 732 512 782 Z"/>
+      <path d="M512 596 C572 566 694 556 816 572 L816 738 C694 722 572 732 512 782 Z"/>
+    </g>
+    <path d="M512 596 C452 566 330 556 208 572 L208 738 C330 722 452 732 512 782 Z" fill="url(#page)"/>
+    <path d="M512 596 C572 566 694 556 816 572 L816 738 C694 722 572 732 512 782 Z" fill="url(#page)"/>
+    <line x1="512" y1="600" x2="512" y2="778" stroke="#E9CFA5" stroke-width="6"/>
+    <!-- text lines -->
+    <g stroke="#F0DDBC" stroke-width="16" stroke-linecap="round">
+      <line x1="292" y1="642" x2="446" y2="646"/>
+      <line x1="292" y1="686" x2="446" y2="690"/>
+      <line x1="292" y1="730" x2="404" y2="733"/>
+      <line x1="578" y1="646" x2="732" y2="642"/>
+      <line x1="578" y1="690" x2="732" y2="686"/>
+      <line x1="578" y1="733" x2="690" y2="730"/>
+    </g>
+  </g>
+</svg>
