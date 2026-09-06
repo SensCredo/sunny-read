@@ -85,9 +85,21 @@ const paragraphs = computed(() => {
 function onScroll(): void {
   const el = scrollRef.value
   if (!el) return
-  const ratio = el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight)
-  readerStore.setPosition({ characterOffset: Math.floor(el.scrollTop), percentage: Math.min(1, Math.max(0, ratio)) })
+  const ratio = Math.min(1, Math.max(0, el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight)))
+  readerStore.setPosition({ characterOffset: Math.floor(el.scrollTop), percentage: ratio, cfi: `frac:${ratio.toFixed(5)}` })
 }
+
+// ---- 章节内位置恢复：cfi 字段存 "frac:<0~1>" 的章节内进度 ----
+function readSavedFrac(): number | null {
+  const cfi = readerStore.position.cfi
+  if (cfi && cfi.startsWith('frac:')) {
+    const v = parseFloat(cfi.slice(5))
+    if (Number.isFinite(v) && v > 0) return Math.min(1, v)
+  }
+  return null
+}
+
+let pendingFrac: number | null = null
 
 // ---- MEASUREMENT ----
 function doMeasure() {
@@ -107,6 +119,12 @@ function doMeasure() {
   totalPages.value = Math.max(1, Math.ceil(totalH / (clipH * settings.value.columnCount)))
   if (pageIndex.value >= totalPages.value) pageIndex.value = totalPages.value - 1
   measured.value = true
+  // 首次测页完成后一次性恢复上次阅读的页码
+  if (pendingFrac != null) {
+    const target = Math.round(pendingFrac * (totalPages.value - 1))
+    pageIndex.value = Math.min(totalPages.value - 1, Math.max(0, target))
+    pendingFrac = null
+  }
   applyPos()
 }
 
@@ -119,8 +137,12 @@ function applyPos() {
 }
 
 function savePct() {
-  const pct = pageIndex.value / Math.max(1, totalPages.value - 1)
-  readerStore.setPosition({ percentage: Math.min(1, (readerStore.currentChapterIndex + pct) / Math.max(1, readerStore.toc.length)) })
+  const frac = totalPages.value > 1 ? Math.min(1, Math.max(0, pageIndex.value / (totalPages.value - 1))) : 0
+  readerStore.setPosition({
+    characterOffset: 0,
+    cfi: `frac:${frac.toFixed(5)}`,
+    percentage: Math.min(1, (readerStore.currentChapterIndex + frac) / Math.max(1, readerStore.toc.length)),
+  })
 }
 
 // ---- FLIP ----
@@ -145,12 +167,34 @@ function flipPage(dir: number) {
 }
 
 // ---- WATCHERS ----
+// 滚动模式下按保存的像素偏移恢复阅读位置
+function restoreScroll(): void {
+  const el = scrollRef.value
+  if (!el) return
+  const saved = Math.max(0, Math.floor(readerStore.position.characterOffset || 0))
+  if (saved > 0) el.scrollTop = saved
+}
+
 watch(() => readerStore.content, () => {
   measured.value = false; totalPages.value = 0; pageIndex.value = 0
+  pendingFrac = readSavedFrac()
   if (isPaginated.value) nextTick(() => requestAnimationFrame(() => requestAnimationFrame(doMeasure)))
+  else nextTick(restoreScroll)
 })
 watch(isPaginated, (v) => {
-  if (v) { measured.value = false; totalPages.value = 0; pageIndex.value = 0; nextTick(() => requestAnimationFrame(() => requestAnimationFrame(doMeasure))) }
+  if (v) {
+    measured.value = false; totalPages.value = 0; pageIndex.value = 0
+    pendingFrac = readSavedFrac()
+    nextTick(() => requestAnimationFrame(() => requestAnimationFrame(doMeasure)))
+  } else {
+    // 切到滚动模式：优先用章节内比例恢复，其次回到顶部
+    nextTick(() => {
+      const el = scrollRef.value
+      if (!el) return
+      const frac = readSavedFrac()
+      el.scrollTop = frac != null ? frac * Math.max(1, el.scrollHeight - el.clientHeight) : 0
+    })
+  }
 })
 watch(() => settings.value.columnCount, () => {
   if (isPaginated.value) { measured.value = false; totalPages.value = 0; pageIndex.value = 0; nextTick(() => requestAnimationFrame(() => requestAnimationFrame(doMeasure))) }
@@ -160,7 +204,11 @@ let ro: ResizeObserver | null = null
 onMounted(() => {
   ro = new ResizeObserver(() => { if (isPaginated.value && measured.value) doMeasure() })
   if (wrapperRef.value) ro.observe(wrapperRef.value)
+  // 组件挂载时 content 已就绪（isLoading 结束后才挂载），content 的 watch 不会对
+  // 初始值触发，因此首次进入书籍的进度恢复必须在这里做
+  pendingFrac = readSavedFrac()
   if (isPaginated.value) nextTick(() => requestAnimationFrame(() => requestAnimationFrame(doMeasure)))
+  else nextTick(restoreScroll)
 })
 onUnmounted(() => { ro?.disconnect() })
 </script>

@@ -113,7 +113,15 @@ export const useReaderStore = defineStore('reader', () => {
       currentChapter.value = chapter
       content.value = result.content
       const idx = toc.value.findIndex(c => c.id === chapter.id)
-      position.value = { bookId: currentBook.value.id, chapterId: chapter.id, cfi: null, characterOffset: 0, percentage: toc.value.length > 0 ? idx / toc.value.length : 0 }
+      // 重新打开同一章（如退出后再进入）时保留章节内已保存的位置；跨章导航才归零
+      const sameChapter = position.value.chapterId === chapter.id
+      position.value = {
+        bookId: currentBook.value.id,
+        chapterId: chapter.id,
+        cfi: sameChapter ? position.value.cfi : null,
+        characterOffset: sameChapter ? position.value.characterOffset : 0,
+        percentage: toc.value.length > 0 ? idx / toc.value.length : 0,
+      }
     } finally { isLoading.value = false }
   }
 

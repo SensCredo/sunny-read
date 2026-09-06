@@ -13,7 +13,7 @@
         <div v-if="totalPages > 1" class="page-indicator">{{ pageIndex + 1 }} / {{ totalPages }}</div>
       </template>
     </template>
-    <iframe v-else ref="iframeRef" class="epub-iframe" :srcdoc="iframeHtml" />
+    <iframe v-else ref="iframeRef" class="epub-iframe" :srcdoc="iframeHtml" @load="onIframeLoad" />
   </div>
 </template>
 
@@ -94,6 +94,12 @@ function doMeasure() {
   totalPages.value = Math.max(1, Math.ceil(totalH / (clipH * s.value.columnCount)))
   if (pageIndex.value >= totalPages.value) pageIndex.value = totalPages.value - 1
   measured.value = true
+  // 首次测页完成后一次性恢复上次阅读的页码
+  if (pendingFrac != null) {
+    const target = Math.round(pendingFrac * (totalPages.value - 1))
+    pageIndex.value = Math.min(totalPages.value - 1, Math.max(0, target))
+    pendingFrac = null
+  }
   applyPos()
 }
 
@@ -106,8 +112,43 @@ function applyPos() {
 }
 
 function savePct() {
-  const pct = pageIndex.value / Math.max(1, totalPages.value - 1)
-  readerStore.setPosition({ percentage: Math.min(1, (readerStore.currentChapterIndex + pct) / Math.max(1, readerStore.toc.length)) })
+  const frac = totalPages.value > 1 ? Math.min(1, Math.max(0, pageIndex.value / (totalPages.value - 1))) : 0
+  readerStore.setPosition({
+    characterOffset: 0,
+    cfi: `frac:${frac.toFixed(5)}`,
+    percentage: Math.min(1, (readerStore.currentChapterIndex + frac) / Math.max(1, readerStore.toc.length)),
+  })
+}
+
+// ---- 章节内位置恢复：cfi 字段存 "frac:<0~1>" 的章节内进度 ----
+function readSavedFrac(): number | null {
+  const cfi = readerStore.position.cfi
+  if (cfi && cfi.startsWith('frac:')) {
+    const v = parseFloat(cfi.slice(5))
+    if (Number.isFinite(v) && v > 0) return Math.min(1, v)
+  }
+  return null
+}
+
+let pendingFrac: number | null = null
+
+// ---- 滚动模式（iframe）：保存并恢复滚动位置 ----
+function onIframeLoad(): void {
+  const doc = iframeRef.value?.contentDocument
+  const scroller = doc?.scrollingElement ?? doc?.documentElement
+  if (!doc || !scroller) return
+  const saved = Math.max(0, Math.floor(readerStore.position.characterOffset || 0))
+  if (saved > 0) scroller.scrollTop = saved
+  // 根滚动元素的 scroll 事件以 Document 为目标，必须挂在 document 上才能收到
+  doc.addEventListener('scroll', onIframeScroll, { passive: true })
+}
+
+function onIframeScroll(): void {
+  const doc = iframeRef.value?.contentDocument
+  const scroller = doc?.scrollingElement ?? doc?.documentElement
+  if (!scroller) return
+  const ratio = Math.min(1, Math.max(0, scroller.scrollTop / Math.max(1, scroller.scrollHeight - scroller.clientHeight)))
+  readerStore.setPosition({ characterOffset: Math.floor(scroller.scrollTop), percentage: ratio, cfi: `frac:${ratio.toFixed(5)}` })
 }
 
 // ---- FLIP ----
@@ -134,10 +175,17 @@ function flipPage(dir: number) {
 // ---- WATCHERS ----
 watch(() => readerStore.content, () => {
   measured.value = false; totalPages.value = 0; pageIndex.value = 0
+  pendingFrac = readSavedFrac()
   if (isPaginated.value) nextTick(() => requestAnimationFrame(() => requestAnimationFrame(doMeasure)))
 })
 watch(isPaginated, (v) => {
-  if (v) { measured.value = false; totalPages.value = 0; pageIndex.value = 0; nextTick(() => requestAnimationFrame(() => requestAnimationFrame(doMeasure))) }
+  if (v) {
+    measured.value = false; totalPages.value = 0; pageIndex.value = 0
+    pendingFrac = readSavedFrac()
+    nextTick(() => requestAnimationFrame(() => requestAnimationFrame(doMeasure)))
+  } else {
+    pendingFrac = null
+  }
 })
 watch(() => s.value.columnCount, () => {
   if (isPaginated.value) { measured.value = false; totalPages.value = 0; pageIndex.value = 0; nextTick(() => requestAnimationFrame(() => requestAnimationFrame(doMeasure))) }
@@ -147,6 +195,10 @@ let ro: ResizeObserver | null = null
 onMounted(() => {
   ro = new ResizeObserver(() => { if (isPaginated.value && measured.value) doMeasure() })
   if (wrapperRef.value) ro.observe(wrapperRef.value)
+  // 组件挂载时 content 已就绪（isLoading 结束后才挂载），content 的 watch 不会对
+  // 初始值触发，因此首次进入书籍的进度恢复必须在这里做；滚动模式由 iframe 的
+  // @load → onIframeLoad 恢复
+  pendingFrac = readSavedFrac()
   if (isPaginated.value) nextTick(() => requestAnimationFrame(() => requestAnimationFrame(doMeasure)))
 })
 onUnmounted(() => { ro?.disconnect() })
