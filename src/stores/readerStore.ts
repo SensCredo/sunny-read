@@ -23,18 +23,18 @@ export const useReaderStore = defineStore('reader', () => {
   const seekTick = ref(0)
   let saveTimer: ReturnType<typeof setTimeout> | null = null
 
-  const currentChapterIndex = computed(() => {
-    if (!currentChapter.value || !toc.value.length) return -1
-    return toc.value.findIndex(c => c.id === currentChapter.value!.id)
-  })
-  const hasNextChapter = computed(() => currentChapterIndex.value < toc.value.length - 1)
-  const hasPrevChapter = computed(() => currentChapterIndex.value > 0)
   const flatToc = computed(() => {
     const result: TocEntry[] = []
     function flatten(items: TocEntry[]) { for (const item of items) { result.push(item); if (item.children) flatten(item.children) } }
     flatten(toc.value)
     return result
   })
+  const currentChapterIndex = computed(() => {
+    if (!currentChapter.value || !flatToc.value.length) return -1
+    return flatToc.value.findIndex(c => c.id === currentChapter.value!.id)
+  })
+  const hasNextChapter = computed(() => currentChapterIndex.value >= 0 && currentChapterIndex.value < flatToc.value.length - 1)
+  const hasPrevChapter = computed(() => currentChapterIndex.value > 0)
 
   // ---- Settings persistence ----
   async function saveReaderSettings(): Promise<void> {
@@ -76,7 +76,8 @@ export const useReaderStore = defineStore('reader', () => {
       if (!bookRow) throw new Error('Book not found')
       currentBook.value = bookRow
 
-      const chapters = await chapterQueries.getChaptersByBookId(db, bookId)
+      let chapters = await chapterQueries.getChaptersByBookId(db, bookId)
+      chapters = await refreshLegacyChaptersIfNeeded(db, bookRow, chapters)
       toc.value = buildTocTree(chapters)
 
       const progress = await readingQueries.getProgress(db, bookId)
@@ -105,7 +106,7 @@ export const useReaderStore = defineStore('reader', () => {
         // 初次渲染时 resolveInitialFrac 优先消费 seekFrac，渲染器据此恢复章节内位置
         if (targetChapter && target?.frac != null) seekFrac.value = target.frac
         await loadChapterContent(t)
-      } else if (toc.value.length > 0) await loadChapterContent(toc.value[0])
+      } else if (flatToc.value.length > 0) await loadChapterContent(flatToc.value[0])
     } finally { isLoading.value = false }
   }
 
@@ -122,7 +123,7 @@ export const useReaderStore = defineStore('reader', () => {
       const result = await invoke<ChapterContent>('read_chapter', { filePath: currentBook.value.filePath, format: currentBook.value.format, href: chapter.href })
       currentChapter.value = chapter
       content.value = result.content
-      const idx = toc.value.findIndex(c => c.id === chapter.id)
+      const idx = flatToc.value.findIndex(c => c.id === chapter.id)
       // 重新打开同一章（如退出后再进入）时保留章节内已保存的位置；跨章导航才归零
       const sameChapter = position.value.chapterId === chapter.id
       position.value = {
@@ -130,23 +131,24 @@ export const useReaderStore = defineStore('reader', () => {
         chapterId: chapter.id,
         cfi: sameChapter ? position.value.cfi : null,
         characterOffset: sameChapter ? position.value.characterOffset : 0,
-        percentage: toc.value.length > 0 ? idx / toc.value.length : 0,
+        percentage: flatToc.value.length > 0 && idx >= 0 ? idx / flatToc.value.length : 0,
       }
     } finally { isLoading.value = false }
   }
 
-  async function navigateNext() { if (hasNextChapter.value) await loadChapterContent(toc.value[currentChapterIndex.value + 1]) }
-  async function navigatePrev() { if (hasPrevChapter.value) await loadChapterContent(toc.value[currentChapterIndex.value - 1]) }
+  async function navigateNext() { if (hasNextChapter.value) await loadChapterContent(flatToc.value[currentChapterIndex.value + 1]) }
+  async function navigatePrev() { if (hasPrevChapter.value) await loadChapterContent(flatToc.value[currentChapterIndex.value - 1]) }
 
   function setPosition(pos: Partial<ReadingPosition>) { position.value = { ...position.value, ...pos }; scheduleProgressSave() }
 
   // 进度条点击跳转：整书比例 → 目标章节 + 章节内比例
   async function seekToRatio(ratio: number): Promise<void> {
-    if (!toc.value.length) return
+    const list = flatToc.value
+    if (!list.length) return
     const clamped = Math.min(0.999, Math.max(0, ratio))
-    const idx = Math.min(toc.value.length - 1, Math.floor(clamped * toc.value.length))
-    const frac = clamped * toc.value.length - idx
-    const target = toc.value[idx]
+    const idx = Math.min(list.length - 1, Math.floor(clamped * list.length))
+    const frac = clamped * list.length - idx
+    const target = list[idx]
     if (!target) return
     if (currentChapter.value && target.id === currentChapter.value.id) {
       seekFrac.value = frac
@@ -159,7 +161,7 @@ export const useReaderStore = defineStore('reader', () => {
 
   // 书签跳转：章节 + 章节内比例（frac 为 null 时退化为章节开头）
   async function goToBookmark(chapterId: string | null, frac: number | null): Promise<void> {
-    const chapter = (chapterId && flatToc.value.find(c => c.id === chapterId)) || toc.value[0]
+    const chapter = (chapterId && flatToc.value.find(c => c.id === chapterId)) || flatToc.value[0]
     if (!chapter) return
     if (frac == null) {
       await loadChapterContent(chapter)
@@ -215,4 +217,100 @@ function buildTocTree(chapters: TocEntry[]): TocEntry[] {
 function findChapterForPosition(chapters: TocEntry[], progress: ReadingPosition | null): TocEntry | undefined {
   if (!progress?.chapterId && chapters.length > 0) return chapters[0]
   return chapters.find(c => c.id === progress?.chapterId) || chapters[0]
+}
+
+interface ParsedChapterRow {
+  id: string
+  title: string
+  level: number
+  href: string
+  play_order: number
+  parent_id: string | null
+}
+
+function normHref(href: string): string {
+  return href.split('#')[0].replace(/\\/g, '/').trim()
+}
+
+const refreshedBookIds = new Set<string>()
+const BARE_CHAPTER_RE = /^(?:Chapter\s+\d+|第[一二三四五六七八九十百千万零\d]+[章节回篇])$/i
+
+// 兼容旧版已入库的 EPUB / AZW3：早期导入时 EPUB 章节名被写死为 "Chapter N"，
+// 或 AZW3 拆分的 h2+h4 标题只存了 "第一章" 而缺少具体章名；
+// 首次打开时静默重新解析并就地更新 title/level/parent_id（保留原章节 id 以维持书签与进度外键）。
+async function refreshLegacyChaptersIfNeeded(
+  db: Awaited<ReturnType<typeof getDb>>,
+  book: Book,
+  chapters: TocEntry[],
+): Promise<TocEntry[]> {
+  if ((book.format !== 'epub' && book.format !== 'azw3') || chapters.length === 0) return chapters
+  if (refreshedBookIds.has(book.id)) return chapters
+
+  const needsRefresh = book.format === 'epub'
+    ? chapters.every(ch => /^Chapter \d+$/.test(ch.title.trim()))
+    : (() => {
+        const subChapters = chapters.filter(ch => ch.level > 0)
+        const target = subChapters.length > 0 ? subChapters : chapters
+        const bareCount = target.filter(ch => BARE_CHAPTER_RE.test(ch.title.trim())).length
+        return bareCount > 0 && bareCount / target.length >= 0.6
+      })()
+  if (!needsRefresh) return chapters
+
+  refreshedBookIds.add(book.id)
+
+  try {
+    const meta = await invoke<{ chapters?: ParsedChapterRow[] }>('parse_book', { filePath: book.filePath })
+    const parsed = meta?.chapters
+    if (!parsed?.length) return chapters
+
+    const byHref = new Map<string, ParsedChapterRow>()
+    for (const p of parsed) {
+      const key = normHref(p.href)
+      if (!byHref.has(key)) byHref.set(key, p)
+    }
+
+    const matched: Array<{ existing: TocEntry; next: ParsedChapterRow }> = []
+    const parsedIdToExistingId = new Map<string, string>()
+    for (let i = 0; i < chapters.length; i++) {
+      const existing = chapters[i]
+      const next = byHref.get(normHref(existing.href)) ?? (parsed.length === chapters.length ? parsed[i] : undefined)
+      if (!next) continue
+      matched.push({ existing, next })
+      parsedIdToExistingId.set(next.id, existing.id)
+    }
+
+    const hasImprovedTitle = matched.some(({ existing, next }) => {
+      const t = next.title.trim()
+      return t.length > 0 && t !== existing.title.trim() && !BARE_CHAPTER_RE.test(t)
+    })
+    if (!hasImprovedTitle) return chapters
+
+    const updatedById = new Map<string, TocEntry>()
+    for (const { existing, next } of matched) {
+      const mappedParent = next.parent_id ? (parsedIdToExistingId.get(next.parent_id) ?? null) : null
+      const safeParent = mappedParent && mappedParent !== existing.id ? mappedParent : null
+      if (
+        existing.title === next.title
+        && existing.level === next.level
+        && existing.parentId === safeParent
+      ) {
+        continue
+      }
+      await chapterQueries.updateChapterMeta(db, existing.id, {
+        title: next.title,
+        level: next.level,
+        parentId: safeParent,
+      })
+      updatedById.set(existing.id, {
+        ...existing,
+        title: next.title,
+        level: next.level,
+        parentId: safeParent,
+      })
+    }
+
+    return chapters.map(ch => updatedById.get(ch.id) ?? ch)
+  } catch {
+    return chapters
+  }
 }

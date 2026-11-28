@@ -82,7 +82,7 @@ function onScroll(): void {
   const ratio = Math.min(1, Math.max(0, el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight)))
   readerStore.setPosition({
     characterOffset: Math.floor(el.scrollTop),
-    percentage: bookPercentage(readerStore.currentChapterIndex, ratio, readerStore.toc.length),
+    percentage: bookPercentage(readerStore.currentChapterIndex, ratio, readerStore.flatToc.length),
     cfi: `frac:${ratio.toFixed(5)}`,
   })
 }
@@ -150,7 +150,7 @@ function savePct() {
   readerStore.setPosition({
     characterOffset: 0,
     cfi: `frac:${frac.toFixed(5)}`,
-    percentage: bookPercentage(readerStore.currentChapterIndex, frac, readerStore.toc.length),
+    percentage: bookPercentage(readerStore.currentChapterIndex, frac, readerStore.flatToc.length),
   })
 }
 

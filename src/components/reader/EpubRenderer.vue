@@ -112,7 +112,7 @@ function savePct() {
   readerStore.setPosition({
     characterOffset: 0,
     cfi: `frac:${frac.toFixed(5)}`,
-    percentage: bookPercentage(readerStore.currentChapterIndex, frac, readerStore.toc.length),
+    percentage: bookPercentage(readerStore.currentChapterIndex, frac, readerStore.flatToc.length),
   })
 }
 
@@ -162,7 +162,7 @@ function onIframeScroll(): void {
   const ratio = Math.min(1, Math.max(0, scroller.scrollTop / Math.max(1, scroller.scrollHeight - scroller.clientHeight)))
   readerStore.setPosition({
     characterOffset: Math.floor(scroller.scrollTop),
-    percentage: bookPercentage(readerStore.currentChapterIndex, ratio, readerStore.toc.length),
+    percentage: bookPercentage(readerStore.currentChapterIndex, ratio, readerStore.flatToc.length),
     cfi: `frac:${ratio.toFixed(5)}`,
   })
 }

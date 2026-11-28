@@ -1,9 +1,18 @@
 <template>
   <div class="toc-panel">
+    <div
+      v-if="treeData.length === 0"
+      class="toc-empty"
+    >
+      暂无目录
+    </div>
     <n-tree
+      v-else
+      v-model:expanded-keys="expandedKeys"
       :data="treeData"
       :selected-keys="selectedKeys"
       :node-props="nodeProps"
+      :cancelable="false"
       block-line
       @update:selected-keys="onSelect"
     />
@@ -11,20 +20,39 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import type { TreeOption } from 'naive-ui'
 import { useReaderStore } from '@/stores/readerStore'
 import type { TocEntry } from '@/types'
 
 const readerStore = useReaderStore()
+const expandedKeys = ref<string[]>([])
 
 function tocToTree(entries: TocEntry[]): TreeOption[] {
   return entries.map(entry => ({
     key: entry.id,
-    label: entry.title || `Chapter ${entry.playOrder}`,
-    children: entry.children ? tocToTree(entry.children) : undefined,
+    label: entry.title || `Chapter ${entry.playOrder || ''}`.trim(),
+    children: entry.children?.length ? tocToTree(entry.children) : undefined,
   }))
 }
+
+function collectParentKeys(entries: TocEntry[], acc: string[] = []): string[] {
+  for (const entry of entries) {
+    if (entry.children?.length) {
+      acc.push(entry.id)
+      collectParentKeys(entry.children, acc)
+    }
+  }
+  return acc
+}
+
+watch(
+  () => readerStore.toc,
+  (toc) => {
+    expandedKeys.value = collectParentKeys(toc)
+  },
+  { immediate: true },
+)
 
 const treeData = computed(() => tocToTree(readerStore.toc))
 
@@ -34,9 +62,7 @@ const selectedKeys = computed(() =>
 
 function nodeProps({ option }: { option: TreeOption }) {
   return {
-    onClick() {
-      onSelect([option.key as string])
-    },
+    title: String(option.label ?? ''),
     style: {
       cursor: 'pointer',
     },
@@ -45,21 +71,10 @@ function nodeProps({ option }: { option: TreeOption }) {
 
 function onSelect(keys: string[]): void {
   if (keys.length === 0) return
-  const chapter = findChapter(readerStore.toc, keys[0])
-  if (chapter) {
+  const chapter = readerStore.flatToc.find(c => c.id === keys[0])
+  if (chapter && chapter.id !== readerStore.currentChapter?.id) {
     readerStore.loadChapterContent(chapter)
   }
-}
-
-function findChapter(entries: TocEntry[], id: string): TocEntry | undefined {
-  for (const entry of entries) {
-    if (entry.id === id) return entry
-    if (entry.children) {
-      const found = findChapter(entry.children, id)
-      if (found) return found
-    }
-  }
-  return undefined
 }
 </script>
 
@@ -68,5 +83,23 @@ function findChapter(entries: TocEntry[], id: string): TocEntry | undefined {
   padding: 8px 0;
   max-height: calc(100vh - 160px);
   overflow-y: auto;
+}
+
+.toc-empty {
+  text-align: center;
+  color: var(--app-text-secondary);
+  padding: 24px;
+  font-size: 14px;
+}
+
+.toc-panel :deep(.n-tree-node-content) {
+  align-items: flex-start;
+}
+
+.toc-panel :deep(.n-tree-node-content__text) {
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.45;
+  padding: 2px 0;
 }
 </style>

@@ -8,6 +8,7 @@ use regex::{Captures, Regex};
 use uuid::Uuid;
 
 use crate::models::{BookMetadata, ChapterInfo};
+use super::epub::decode_html_entities;
 
 /// AZW3 (KF8) / MOBI parser based on the Palm Database (PDB) container.
 ///
@@ -243,7 +244,8 @@ fn extract_attr(tag: &str, name: &str) -> String {
 fn clean_heading_title(raw: &str) -> String {
     static RE: OnceLock<Regex> = OnceLock::new();
     let re = RE.get_or_init(|| Regex::new(r"(?s)<[^>]*>").unwrap());
-    re.replace_all(raw, " ")
+    let stripped = re.replace_all(raw, " ");
+    decode_html_entities(&stripped)
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
@@ -456,18 +458,36 @@ impl Azw3Book {
                 continue;
             }
             let Some(tag_end) = find_tag_end(text, i) else { i += 1; continue };
-            let (title, next_i) = if level == 0 {
-                let t = extract_attr(&text[i..tag_end + 1], "title");
-                if !t.is_empty() {
-                    (t, tag_end + 1)
-                } else {
-                    extract_inner(text, tag_end + 1, 1)
-                }
+            // title="..." may be present on h1/h2/h3 (Duokan/Calibre keep the full title there)
+            let attr_title = clean_heading_title(&extract_attr(&text[i..tag_end + 1], "title"));
+            let (inner_raw, inner_next) = extract_inner(text, tag_end + 1, level + 1);
+            // guard against an unclosed heading swallowing the rest of the stream
+            let (inner_title, next_i) = if inner_raw.len() > 2000 {
+                (String::new(), tag_end + 1)
             } else {
-                extract_inner(text, tag_end + 1, level + 1)
+                (clean_heading_title(&inner_raw), inner_next)
             };
-            heads.push((i, level, clean_heading_title(&title)));
-            i = next_i.max(i + 1);
+            let mut title = if !attr_title.is_empty() && !inner_title.is_empty() {
+                if inner_title.len() > attr_title.len() && inner_title.contains(&attr_title) {
+                    inner_title
+                } else {
+                    attr_title
+                }
+            } else if !attr_title.is_empty() {
+                attr_title
+            } else {
+                inner_title
+            };
+            // Combine immediately-following subtitle heading (<h4/h5/h6>, e.g. `<h2>第一章</h2><h4>惊蛰</h4>`)
+            let mut after_head = next_i;
+            if let Some((sub, sub_end)) = extract_following_subtitle(text, after_head) {
+                if !sub.is_empty() && !title.contains(&sub) {
+                    title = if title.is_empty() { sub } else { format!("{} {}", title, sub) };
+                    after_head = sub_end;
+                }
+            }
+            heads.push((i, level, title));
+            i = after_head.max(i + 1);
         }
 
         if heads.is_empty() {
@@ -557,7 +577,7 @@ fn replace_srcs(html: &str, mut f: impl FnMut(&str) -> Option<String>) -> String
 /// Extract (inner_text, index_after_closing_tag) for `<h{level}>...</h{level}>`.
 fn extract_inner(text: &str, from: usize, level: u32) -> (String, usize) {
     let bytes = text.as_bytes();
-    let digit = (level as u8) + b'0'; // '1'|'2'|'3'
+    let digit = (level as u8) + b'0'; // '1'..'6'
     let mut i = from;
     while i + 4 < bytes.len() {
         if bytes[i] == b'<'
@@ -576,6 +596,42 @@ fn extract_inner(text: &str, from: usize, level: u32) -> (String, usize) {
         i += 1;
     }
     (text[from..].to_string(), text.len())
+}
+
+/// If `<h4|h5|h6>` immediately follows a chapter heading (ignoring whitespace),
+/// treat its text as the chapter subtitle (e.g. `<h2>第一章</h2><h4>惊蛰</h4>`).
+fn extract_following_subtitle(text: &str, from: usize) -> Option<(String, usize)> {
+    let bytes = text.as_bytes();
+    let mut p = from;
+    while p < bytes.len() && matches!(bytes[p], b' ' | b'\t' | b'\n' | b'\r') {
+        p += 1;
+    }
+    if p + 3 >= bytes.len() || bytes[p] != b'<' || bytes[p + 1].to_ascii_lowercase() != b'h' {
+        return None;
+    }
+    let sub_level = match bytes[p + 2] {
+        b'4' => 4u32,
+        b'5' => 5,
+        b'6' => 6,
+        _ => return None,
+    };
+    let next = bytes.get(p + 3).copied().unwrap_or(0);
+    if !matches!(next, b'>' | b' ' | b'\t' | b'\n' | b'\r' | b'/') {
+        return None;
+    }
+    let tag_end = find_tag_end(text, p)?;
+    if bytes[tag_end.saturating_sub(1)] == b'/' {
+        return None;
+    }
+    let (raw, end) = extract_inner(text, tag_end + 1, sub_level);
+    if raw.len() > 500 {
+        return None;
+    }
+    let clean = clean_heading_title(&raw);
+    if clean.is_empty() || clean.chars().count() > 80 {
+        return None;
+    }
+    Some((clean, end))
 }
 
 fn is_image_magic(rec: &[u8]) -> bool {
@@ -760,6 +816,27 @@ mod tests {
     }
 
     #[test]
+    fn heading_titles_from_attr_and_inner() {
+        let book = Azw3Book {
+            text: "<h1 title=\"第一册 &amp; 序\" class=\"v\"></h1><h2 title=\"第一章 惊蛰\">第一章</h2><p>x</p><h2>第二章</h2>\n  <h4 class=\"biaoti\">开山</h4><p>y</p><h3>小&nbsp;节</h3>".to_string(),
+            exth: Vec::new(),
+            image_names: Vec::new(),
+            image_records: Vec::new(),
+            first_resource: 0,
+        };
+        let ch = book.build_chapters();
+        assert_eq!(ch.len(), 4);
+        assert_eq!(ch[0].title, "第一册 & 序");
+        assert_eq!(ch[1].title, "第一章 惊蛰");
+        assert_eq!(ch[2].title, "第二章 开山");
+        assert_eq!(ch[3].title, "小 节");
+        assert_eq!((ch[0].level, ch[1].level, ch[2].level, ch[3].level), (0, 1, 1, 2));
+        assert_eq!(ch[1].parent_id.as_deref(), Some(ch[0].id.as_str()));
+        assert_eq!(ch[2].parent_id.as_deref(), Some(ch[0].id.as_str()));
+        assert_eq!(ch[3].parent_id.as_deref(), Some(ch[2].id.as_str()));
+    }
+
+    #[test]
     fn parse_real_azw3() {
         let path = test_file();
         if !path.exists() {
@@ -778,6 +855,7 @@ mod tests {
         );
         println!("chapter[0] = {:?} (level {})", meta.chapters[0].title, meta.chapters[0].level);
         println!("chapter[1] = {:?} (level {})", meta.chapters[1].title, meta.chapters[1].level);
+        println!("chapter[2] = {:?} (level {})", meta.chapters[2].title, meta.chapters[2].level);
         assert_eq!(meta.chapters[0].level, 0);
         assert_eq!(meta.chapters[0].parent_id, None);
         assert_eq!(meta.chapters[1].parent_id.as_deref(), Some(meta.chapters[0].id.as_str()));

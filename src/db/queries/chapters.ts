@@ -1,17 +1,33 @@
 import Database from '@tauri-apps/plugin-sql'
 import type { TocEntry, ChapterContent } from '@/types'
 
+const CHAPTER_FIELDS = `
+  id, book_id as bookId, title, level, href,
+  play_order as playOrder, parent_id as parentId
+`
+
 export async function getChaptersByBookId(db: Database, bookId: string): Promise<TocEntry[]> {
   const rows = await db.select<TocEntry[]>(
-    'SELECT * FROM chapters WHERE book_id = ? ORDER BY play_order',
+    `SELECT ${CHAPTER_FIELDS} FROM chapters WHERE book_id = ? ORDER BY play_order`,
     [bookId]
   )
   return rows.map(r => ({ ...r, children: [] as TocEntry[] }))
 }
 
 export async function getChapterById(db: Database, id: string): Promise<TocEntry | null> {
-  const rows = await db.select<TocEntry[]>('SELECT * FROM chapters WHERE id = ?', [id])
+  const rows = await db.select<TocEntry[]>(`SELECT ${CHAPTER_FIELDS} FROM chapters WHERE id = ?`, [id])
   return rows[0] ? { ...rows[0], children: [] } : null
+}
+
+export async function updateChapterMeta(
+  db: Database,
+  id: string,
+  meta: { title: string; level: number; parentId: string | null }
+): Promise<void> {
+  await db.execute(
+    'UPDATE chapters SET title = ?, level = ?, parent_id = ? WHERE id = ?',
+    [meta.title, meta.level, meta.parentId, id]
+  )
 }
 
 export async function insertChapter(db: Database, chapter: { id: string; bookId: string; title: string; level: number; href: string; playOrder: number; parentId: string | null; content?: string; wordCount?: number }): Promise<void> {
