@@ -10,8 +10,13 @@
       <div v-if="settings.columnCount === 2" class="book-spine" />
       <div v-if="!measured" class="measuring-hint">计算页数中...</div>
       <template v-if="measured">
-        <div class="click-left" @click="flipPage(-1)" />
-        <div class="click-right" @click="flipPage(1)" />
+        <div
+          class="flip-gesture-layer"
+          @pointerdown="gestureHandlers.onPointerDown"
+          @pointermove="gestureHandlers.onPointerMove"
+          @pointerup="gestureHandlers.onPointerUp"
+          @pointercancel="gestureHandlers.onPointerCancel"
+        />
         <div v-if="totalPages > 1" class="page-indicator">{{ pageIndex + 1 }} / {{ totalPages }}</div>
       </template>
     </template>
@@ -106,6 +111,7 @@ let pendingFrac: number | null = null
 
 // ---- MEASUREMENT ----
 function doMeasure() {
+  cancel()
   const el = contentRef.value
   const clip = pageClipRef.value
   if (!el || !clip) return
@@ -149,7 +155,7 @@ function savePct() {
 }
 
 // ---- FLIP ----
-const { flipTo } = usePageFlip({
+const { flipTo, flush, cancel, gestureHandlers } = usePageFlip({
   wrapper: () => wrapperRef.value,
   clip: () => pageClipRef.value,
   content: () => contentRef.value,
@@ -157,16 +163,21 @@ const { flipTo } = usePageFlip({
   dual: () => settings.value.columnCount === 2,
   bg: () => BG[settings.value.theme] ?? '#fff',
   dark: () => settings.value.theme === 'dark',
+  theme: () => settings.value.theme,
   setPage: (p) => { pageIndex.value = p },
   savePos: () => savePct(),
+  getPage: () => pageIndex.value,
+  getTotalPages: () => totalPages.value,
+  onBoundaryFlip: (dir) => { if (dir < 0) readerStore.navigatePrev(); else readerStore.navigateNext() },
 })
 
-function flipPage(dir: number) {
+function flipPage(dir: number, yRatio?: number) {
+  flush()
   if (!measured.value || totalPages.value <= 0) return
   const next = pageIndex.value + dir
   if (next < 0) { readerStore.navigatePrev(); return }
   if (next >= totalPages.value) { readerStore.navigateNext(); return }
-  flipTo(dir, pageIndex.value, next)
+  flipTo(dir, pageIndex.value, next, { yRatio })
 }
 
 // ---- WATCHERS ----
@@ -185,12 +196,14 @@ function restoreScroll(): void {
 }
 
 watch(() => readerStore.content, () => {
+  cancel()
   measured.value = false; totalPages.value = 0; pageIndex.value = 0
   pendingFrac = takeSeekFrac()
   if (isPaginated.value) nextTick(() => requestAnimationFrame(() => requestAnimationFrame(doMeasure)))
   else nextTick(restoreScroll)
 })
 watch(isPaginated, (v) => {
+  cancel()
   if (v) {
     measured.value = false; totalPages.value = 0; pageIndex.value = 0
     pendingFrac = takeSeekFrac()
@@ -207,10 +220,12 @@ watch(isPaginated, (v) => {
   }
 })
 watch(() => settings.value.columnCount, () => {
+  cancel()
   if (isPaginated.value) { measured.value = false; totalPages.value = 0; pageIndex.value = 0; nextTick(() => requestAnimationFrame(() => requestAnimationFrame(doMeasure))) }
 })
 // 同章 seek（进度条点击）：内容未变化，直接应用
 watch(() => readerStore.seekTick, () => {
+  cancel()
   const frac = readerStore.seekFrac
   if (frac == null) return
   readerStore.seekFrac = null
@@ -241,6 +256,7 @@ onMounted(() => {
   else nextTick(restoreScroll)
 })
 onUnmounted(() => {
+  cancel()
   ro?.disconnect()
   offFlip?.()
 })
@@ -261,27 +277,45 @@ onUnmounted(() => {
 }
 /* Center book spine for dual-column */
 .book-spine {
-  position: absolute; top: 0; bottom: 0; left: 50%; width: 40px;
+  position: absolute; top: 0; bottom: 0; left: 50%; width: 48px;
   transform: translateX(-50%); z-index: 2; pointer-events: none;
   background: linear-gradient(to right,
-    rgba(0,0,0,0) 0%, rgba(0,0,0,0.06) 38%, rgba(0,0,0,0.12) 50%,
-    rgba(0,0,0,0.06) 62%, rgba(0,0,0,0) 100%);
+    rgba(0,0,0,0) 0%, rgba(0,0,0,0.035) 22%, rgba(0,0,0,0.085) 42%,
+    rgba(0,0,0,0.15) 50%, rgba(0,0,0,0.085) 58%, rgba(0,0,0,0.035) 78%, rgba(0,0,0,0) 100%);
+}
+.theme-sepia .book-spine {
+  background: linear-gradient(to right,
+    rgba(70,44,18,0) 0%, rgba(70,44,18,0.05) 24%, rgba(70,44,18,0.11) 42%,
+    rgba(70,44,18,0.2) 50%, rgba(70,44,18,0.11) 58%, rgba(70,44,18,0.05) 76%, rgba(70,44,18,0) 100%);
+}
+.theme-sepia .page-vignette { box-shadow: inset 0 0 40px rgba(90,56,22,0.12); }
+.theme-eyeCare .book-spine {
+  background: linear-gradient(to right,
+    rgba(12,40,20,0) 0%, rgba(12,40,20,0.05) 24%, rgba(12,40,20,0.11) 42%,
+    rgba(12,40,20,0.2) 50%, rgba(12,40,20,0.11) 58%, rgba(12,40,20,0.05) 76%, rgba(12,40,20,0) 100%);
+}
+.theme-ink .book-spine {
+  background: linear-gradient(to right,
+    rgba(0,0,0,0) 0%, rgba(0,0,0,0.04) 30%, rgba(0,0,0,0.1) 48%,
+    rgba(0,0,0,0.16) 50%, rgba(0,0,0,0.1) 52%, rgba(0,0,0,0.04) 70%, rgba(0,0,0,0) 100%);
 }
 .theme-dark .page-vignette,
 .theme-ink .page-vignette { box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.28); }
 .theme-dark .book-spine {
   background: linear-gradient(to right,
-    rgba(0,0,0,0) 0%, rgba(0,0,0,0.22) 38%, rgba(0,0,0,0.4) 50%,
-    rgba(0,0,0,0.22) 62%, rgba(0,0,0,0) 100%);
+    rgba(0,0,0,0) 0%, rgba(0,0,0,0.12) 22%, rgba(0,0,0,0.26) 42%,
+    rgba(0,0,0,0.42) 50%, rgba(0,0,0,0.26) 58%, rgba(0,0,0,0.12) 78%, rgba(0,0,0,0) 100%);
 }
 
-.click-left, .click-right { position: absolute; top: 0; bottom: 0; width: 50%; z-index: 3; cursor: pointer; }
-.click-left { left: 0; } .click-right { right: 0; }
+.flip-gesture-layer {
+  position: absolute; inset: 0; z-index: 3; cursor: pointer;
+  touch-action: pan-y; user-select: none;
+}
 .page-indicator {
   position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
   font-size: 12px; color: var(--reader-text-secondary, #888); opacity: 0.7;
   background: rgba(127,127,127,0.12); backdrop-filter: blur(6px);
-  padding: 3px 14px; border-radius: 11px; z-index: 4; pointer-events: none;
+  padding: 3px 14px; border-radius: 11px; z-index: 8; pointer-events: none;
   letter-spacing: 0.5px;
 }
 .measuring-hint { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); font-size: 12px; color: #999; z-index: 4; pointer-events: none; }
