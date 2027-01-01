@@ -3,7 +3,8 @@
     <div class="settings-page">
       <h1 class="page-title">{{ $t('settings.title') }}</h1>
 
-      <n-tabs type="line" animated>
+      <n-alert v-if="settingsStore.error" type="warning">{{ settingsStore.error }}</n-alert>
+      <n-tabs v-if="settingsStore.loaded" type="line" animated>
         <n-tab-pane name="reading" tab="阅读">
           <div class="settings-section">
             <div class="setting-row">
@@ -98,24 +99,44 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { useDialog } from 'naive-ui'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DefaultLayout from '@/layouts/DefaultLayout.vue'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useThemeStore } from '@/stores/themeStore'
-import type { ReaderTheme, FontFamily, ReadingMode, AppTheme } from '@/types'
+import type { ReaderTheme, ReaderSettings, AppTheme } from '@/types'
 
 const { locale } = useI18n()
 const settingsStore = useSettingsStore()
 const themeStore = useThemeStore()
 
-const defaultTheme = ref<ReaderTheme>('light')
-const defaultFontSize = ref(18)
-const defaultFont = ref<FontFamily>('system')
-const defaultLineHeight = ref(1.8)
-const defaultReadingMode = ref<ReadingMode>('scroll')
-const appLanguage = ref('zh-CN')
-const appTheme = ref<AppTheme>('system')
+const dialog = useDialog()
+void settingsStore.loadSettings()
+
+function preference<K extends keyof ReaderSettings>(key: K) {
+  return computed({
+    get: () => settingsStore.settings[key],
+    set: (value: ReaderSettings[K]) => { void settingsStore.updateSettings({ [key]: value }) },
+  })
+}
+
+const defaultTheme = preference('theme')
+const defaultFontSize = preference('fontSize')
+const defaultFont = preference('fontFamily')
+const defaultLineHeight = preference('lineHeight')
+const defaultReadingMode = preference('readingMode')
+const appLanguage = computed({
+  get: () => locale.value,
+  set: (value: string) => {
+    locale.value = value
+    localStorage.setItem('app-language', value)
+  },
+})
+const appTheme = computed({
+  get: () => themeStore.appTheme,
+  set: (value: AppTheme) => themeStore.setAppTheme(value),
+})
 
 const themes = [
   { value: 'light' as ReaderTheme, label: '明亮', bg: '#ffffff', text: '#333' },
@@ -127,6 +148,10 @@ const themes = [
 
 const fontOptions = [
   { label: '系统默认', value: 'system' },
+  { label: '宋体', value: 'songti' },
+  { label: '黑体', value: 'heiti' },
+  { label: '楷体', value: 'kaiti' },
+  { label: '圆体', value: 'yuanti' },
   { label: '衬线体', value: 'serif' },
   { label: '无衬线体', value: 'sans-serif' },
   { label: '等宽字体', value: 'mono' },
@@ -137,16 +162,7 @@ const languageOptions = [
   { label: 'English', value: 'en' },
 ]
 
-watch(appTheme, (v) => themeStore.setAppTheme(v))
-watch(appLanguage, (v) => { locale.value = v })
-watch(defaultTheme, (v) => settingsStore.updateSetting('defaultReaderTheme', v))
-watch(defaultFontSize, (v) => settingsStore.updateSetting('defaultFontSize', v))
-watch(defaultFont, (v) => settingsStore.updateSetting('defaultFontFamily', v))
-watch(defaultLineHeight, (v) => settingsStore.updateSetting('defaultLineHeight', v))
-watch(defaultReadingMode, (v) => settingsStore.updateSetting('defaultReadingMode', v))
-
 function exportData(): void {
-  // Export all data as JSON
   const data = {
     settings: settingsStore.settings,
   }
@@ -154,25 +170,19 @@ function exportData(): void {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = 'sunny-read-backup.json'
+  a.download = 'sunny-read-preferences.json'
   a.click()
   URL.revokeObjectURL(url)
 }
 
-async function confirmReset(): Promise<void> {
-  try {
-    const { useDialog } = await import('naive-ui')
-    const dialog = useDialog()
-    dialog.warning({
-      title: '警告',
-      content: '此操作将删除所有书籍数据和阅读记录，不可恢复。确定要继续吗？',
-      positiveText: '确定重置',
-      negativeText: '取消',
-      onPositiveClick: () => {
-        settingsStore.resetDefaults()
-      },
-    })
-  } catch { /* fallback */ }
+function confirmReset(): void {
+  dialog.warning({
+    title: '恢复默认阅读设置',
+    content: '将恢复字体、主题、阅读模式和页边距。书籍、笔记和阅读记录均保留。',
+    positiveText: '恢复默认',
+    negativeText: '取消',
+    onPositiveClick: () => settingsStore.resetDefaults(),
+  })
 }
 </script>
 

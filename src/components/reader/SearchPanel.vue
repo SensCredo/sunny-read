@@ -13,8 +13,10 @@
       </template>
     </n-input>
     <div class="search-summary" v-if="searchSummary">{{ searchSummary }}</div>
+    <div v-if="notice" class="search-summary" role="status">{{ notice }}</div>
     <div class="search-results">
       <div v-if="searching" class="search-hint">搜索中...</div>
+      <div v-else-if="failed" class="search-hint">搜索失败，请检查书籍文件后重试</div>
       <div v-else-if="results.length === 0 && query.trim()" class="search-hint">未找到结果</div>
       <div
         v-for="(result, idx) in results"
@@ -23,7 +25,7 @@
         @click="goToChapter(result.chapterId)"
       >
         <span class="result-chapter">{{ result.chapterTitle }}</span>
-        <span class="result-text" v-html="highlightText(result.snippet)" />
+        <MatchText class="result-text" :text="result.snippet" :query="query" />
       </div>
     </div>
   </div>
@@ -31,6 +33,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onUnmounted } from 'vue'
+import MatchText from '@/components/search/MatchText.vue'
 import { invoke } from '@tauri-apps/api/core'
 import { SearchOutline } from '@vicons/ionicons5'
 import { useReaderStore } from '@/stores/readerStore'
@@ -46,6 +49,8 @@ const readerStore = useReaderStore()
 const query = ref('')
 const results = ref<ChapterMatch[]>([])
 const searching = ref(false)
+const failed = ref(false)
+const notice = ref('')
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 // 丢弃过期请求的响应
 let searchSeq = 0
@@ -57,59 +62,49 @@ const searchSummary = computed(() => {
 })
 
 function onQueryInput(): void {
+  searchSeq++
+  notice.value = ''
+  failed.value = false
+  results.value = []
+  searching.value = !!query.value.trim()
   if (debounceTimer) clearTimeout(debounceTimer)
-  if (!query.value.trim()) { results.value = []; searching.value = false; return }
+  if (!searching.value) return
   debounceTimer = setTimeout(doSearch, 600)
 }
 
 async function doSearch(): Promise<void> {
+  if (debounceTimer) clearTimeout(debounceTimer)
+  notice.value = ''
+  failed.value = false
   const q = query.value.trim()
   if (!q || !readerStore.currentBook) return
   const seq = ++searchSeq
   searching.value = true
   try {
     const chapters = readerStore.flatToc.map(c => ({ id: c.id, href: c.href, title: c.title }))
-    const matches = await invoke<ChapterMatch[]>('search_book', {
+    const report = await invoke<{ matches: ChapterMatch[]; skipped: number; truncated: boolean }>('search_book', {
       filePath: readerStore.currentBook.filePath,
       format: readerStore.currentBook.format,
       query: q,
       chapters,
     })
     if (seq !== searchSeq) return
-    results.value = matches ?? []
+    results.value = report.matches
+    failed.value = report.skipped === chapters.length
+    if (report.skipped) notice.value = '有 ' + report.skipped + ' 章无法读取。'
+    if (report.truncated) notice.value += '仅列出前 200 个匹配章节。'
   } catch (e) {
-    if (seq === searchSeq) { results.value = []; console.error('搜索失败:', e) }
+    if (seq === searchSeq) { failed.value = true; results.value = []; console.error('搜索失败:', e) }
   } finally {
     if (seq === searchSeq) searching.value = false
   }
 }
 
 function goToChapter(chapterId: string): void {
-  const chapter = readerStore.flatToc.find(c => c.id === chapterId)
-  if (chapter) {
-    // 清掉已保存的章节内进度，跳到章首
-    readerStore.position.cfi = null
-    readerStore.loadChapterContent(chapter)
-  }
+  void readerStore.goToBookmark(chapterId, 0)
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
-function highlightText(text: string): string {
-  const safe = escapeHtml(text)
-  const q = query.value.trim()
-  if (!q) return safe
-  const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return safe.replace(new RegExp(`(${escaped})`, 'gi'), '<mark>$1</mark>')
-}
-
-onUnmounted(() => { if (debounceTimer) clearTimeout(debounceTimer) })
+onUnmounted(() => { searchSeq++; if (debounceTimer) clearTimeout(debounceTimer) })
 </script>
 
 <style scoped>

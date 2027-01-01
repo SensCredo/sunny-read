@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::fs;
 use std::io::Read;
 use std::path::Path;
@@ -33,14 +34,8 @@ fn read_chapter_content(path: &Path, format: &str, href: &str) -> Result<String,
         "epub" => EpubParser::read_chapter(path, href),
         "azw3" => Azw3Parser::read_chapter(path, href),
         "txt" => {
-            let parts: Vec<&str> = href.split(':').collect();
-            if parts.len() == 3 && parts[0] == "offset" {
-                let start: usize = parts[1].parse().unwrap_or(0);
-                let end: usize = parts[2].parse().unwrap_or(0);
-                TxtParser::read_chapter(path, start, end)
-            } else {
-                TxtParser::read_full_text(path)
-            }
+            let text = TxtParser::read_full_text(path)?;
+            TxtParser::chapter_text(&text, href).map(str::to_owned)
         }
         _ => Err(format!("Unsupported format: {}", format)),
     }
@@ -60,6 +55,14 @@ pub struct ChapterMatch {
     pub chapter_title: String,
     pub snippet: String,
     pub count: usize,
+}
+
+#[derive(Debug, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchReport {
+    matches: Vec<ChapterMatch>,
+    skipped: usize,
+    truncated: bool,
 }
 
 /// Strip HTML tags and decode common entities into plain text
@@ -122,37 +125,18 @@ fn html_to_plain(html: &str) -> String {
     out
 }
 
-/// Find all case-insensitive match positions as CHAR indices in `text`
-fn find_all_case_insensitive(text: &str, query: &str) -> Vec<usize> {
-    let lower: Vec<char> = text.to_lowercase().chars().collect();
-    let pat: Vec<char> = query.to_lowercase().chars().collect();
-    let mut positions = Vec::new();
-    if pat.is_empty() || lower.len() < pat.len() {
-        return positions;
-    }
-    let mut i = 0;
-    while i + pat.len() <= lower.len() {
-        if lower[i..i + pat.len()] == pat[..] {
-            positions.push(i);
-            i += pat.len();
-        } else {
-            i += 1;
-        }
-    }
-    positions
-}
-
-/// Build a plain-text snippet around the first match, on char boundaries
-fn build_snippet(text: &str, match_char_idx: usize, query_chars: usize, ctx: usize) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    let start = match_char_idx.saturating_sub(ctx);
-    let end = (match_char_idx + query_chars + ctx).min(chars.len());
-    let mut s: String = chars[start..end].iter().collect();
+// Regex 返回原文的字节边界。只取匹配前后各 ctx 个字符，避免整章转成 Vec<char>。
+fn build_snippet(text: &str, hit: regex::Match<'_>, ctx: usize) -> String {
+    let start = text[..hit.start()].char_indices().rev().nth(ctx.saturating_sub(1))
+        .map_or(0, |(i, _)| i);
+    let end = text[hit.end()..].char_indices().nth(ctx)
+        .map_or(text.len(), |(i, _)| hit.end() + i);
+    let mut s = text[start..end].to_owned();
     s = s.replace(['\n', '\r', '\t', '\u{00a0}'], " ");
     if start > 0 {
         s.insert_str(0, "…");
     }
-    if end < chars.len() {
+    if end < text.len() {
         s.push('…');
     }
     s
@@ -167,36 +151,44 @@ pub async fn search_book(
     format: String,
     query: String,
     chapters: Vec<SearchChapter>,
-) -> Result<Vec<ChapterMatch>, String> {
+) -> Result<SearchReport, String> {
     let q = query.trim().to_string();
     if q.is_empty() {
-        return Ok(Vec::new());
+        return Ok(SearchReport::default());
     }
     tauri::async_runtime::spawn_blocking(move || {
         let path = Path::new(&file_path);
-        let q_chars = q.chars().count();
-        let mut results = Vec::new();
-        for ch in &chapters {
-            let plain = match read_chapter_content(path, &format, &ch.href) {
-                Ok(html) => html_to_plain(&html),
-                Err(_) => continue,
+        let pattern = regex::RegexBuilder::new(&regex::escape(&q))
+            .case_insensitive(true).build().map_err(|e| e.to_string())?;
+        let text = if format == "txt" { Some(TxtParser::read_full_text(path)?) } else { None };
+        let mut report = SearchReport::default();
+        for (index, ch) in chapters.iter().enumerate() {
+            // TXT 只解码一次，并保留原文中的尖括号和实体字符。
+            let plain: Result<Cow<'_, str>, String> = if let Some(text) = text.as_deref() {
+                TxtParser::chapter_text(text, &ch.href).map(Cow::Borrowed)
+            } else {
+                read_chapter_content(path, &format, &ch.href)
+                    .map(|html| Cow::Owned(html_to_plain(&html)))
             };
-            let positions = find_all_case_insensitive(&plain, &q);
-            if positions.is_empty() {
+            let Ok(plain) = plain else {
+                report.skipped += 1;
                 continue;
-            }
-            let snippet = build_snippet(&plain, positions[0], q_chars, 40);
-            results.push(ChapterMatch {
+            };
+            let mut matches = pattern.find_iter(&plain);
+            let Some(first) = matches.next() else { continue };
+            let snippet = build_snippet(&plain, first, 40);
+            report.matches.push(ChapterMatch {
                 chapter_id: ch.id.clone(),
                 chapter_title: ch.title.clone(),
                 snippet,
-                count: positions.len(),
+                count: 1 + matches.count(),
             });
-            if results.len() >= 200 {
+            if report.matches.len() >= 200 {
+                report.truncated = index + 1 < chapters.len();
                 break;
             }
         }
-        Ok(results)
+        Ok(report)
     })
     .await
     .map_err(|e| format!("Search task failed: {}", e))?
@@ -425,5 +417,37 @@ fn mime_type(path: &str) -> &'static str {
         "webp" => "image/webp",
         "svg" => "image/svg+xml",
         _ => "image/jpeg",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn txt_search_preserves_literal_text_and_reports_invalid_ranges() {
+        let path = std::env::temp_dir().join(format!("sunny-test-{}.txt", uuid::Uuid::new_v4()));
+        let text = "中文 <a> & <A> 🌞";
+        fs::write(&path, text).unwrap();
+        let chapters = [1, text.len()].into_iter().map(|end| SearchChapter {
+            id: end.to_string(), href: format!("offset:0:{}", end), title: "正文".to_string(),
+        }).collect();
+        let report = tauri::async_runtime::block_on(search_book(
+            path.to_string_lossy().into_owned(), "txt".into(), "<a>".into(), chapters,
+        ));
+        fs::remove_file(path).unwrap();
+        let report = report.unwrap();
+        assert_eq!(report.skipped, 1);
+        assert!(!report.truncated);
+        assert_eq!(report.matches.len(), 1);
+        assert_eq!(report.matches[0].count, 2);
+        assert_eq!(report.matches[0].snippet, text);
+    }
+
+    #[test]
+    fn snippet_uses_original_unicode_boundaries() {
+        let text = format!("{}中文[书]🌞完", "İ".repeat(100));
+        let pattern = regex::Regex::new(&regex::escape("[书]")).unwrap();
+        assert_eq!(build_snippet(&text, pattern.find(&text).unwrap(), 1), "…文[书]🌞…");
     }
 }

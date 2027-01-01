@@ -7,7 +7,7 @@
           <n-select
             v-model:value="filterBookId"
             :options="bookOptions"
-            placeholder="按书籍筛选"
+            placeholder="全部书籍"
             clearable
             size="small"
             style="width: 200px"
@@ -30,6 +30,7 @@
         :show="!!editingNote"
         @update:show="editingNote = null"
         title="编辑笔记"
+        preset="card"
         style="width: 440px"
       >
         <div class="edit-note-dialog">
@@ -70,7 +71,6 @@ const editingNote = ref<Highlight | null>(null)
 const editNoteText = ref('')
 
 const bookOptions = computed(() => [
-  { label: '全部书籍', value: null },
   ...bookStore.books.map(b => ({ label: b.title, value: b.id })),
 ])
 

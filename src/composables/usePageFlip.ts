@@ -5,6 +5,7 @@
 // 投影、书脊折痕、纸边高光均随转角实时变化，并按主题调校纸张光学参数。
 // 支持：中途打断（flush）、鼠标/触摸拖拽翻页（可中途取消或带速度提交）。
 // 供 TxtRenderer / EpubRenderer 复用。
+import { onScopeDispose } from 'vue'
 import type { ReaderTheme } from '@/types'
 
 export type PageAnimationMode = 'none' | 'slide' | 'flip'
@@ -211,9 +212,9 @@ export function usePageFlip(o: PageFlipOptions) {
   if (typeof matchMedia === 'function') {
     const mq = matchMedia('(prefers-reduced-motion: reduce)')
     reducedMotion = mq.matches
-    mq.addEventListener?.('change', (e) => {
-      reducedMotion = e.matches
-    })
+    const onMotionChange = (e: MediaQueryListEvent) => { reducedMotion = e.matches }
+    mq.addEventListener?.('change', onMotionChange)
+    onScopeDispose(() => mq.removeEventListener?.('change', onMotionChange))
   }
 
   function snapTo(page: number): void {

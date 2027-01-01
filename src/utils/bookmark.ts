@@ -4,5 +4,5 @@ export function parseBookmarkPosition(position: string | null | undefined): numb
   if (!position || !position.startsWith('frac:')) return null
   const v = parseFloat(position.slice(5))
   if (!Number.isFinite(v)) return null
-  return Math.min(0.999, Math.max(0, v))
+  return Math.min(1, Math.max(0, v))
 }

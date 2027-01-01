@@ -6,7 +6,7 @@
         <n-select
           v-model:value="filterBookId"
           :options="bookOptions"
-          :placeholder="t('bookmarks.filter')"
+          :placeholder="t('bookmarks.filterAll')"
           clearable
           size="small"
           style="width: 200px"
@@ -51,7 +51,6 @@ const showEdit = ref(false)
 const editingBookmark = ref<Bookmark | null>(null)
 
 const bookOptions = computed(() => [
-  { label: t('bookmarks.filterAll'), value: null },
   ...bookStore.books.map(b => ({ label: b.title, value: b.id })),
 ])
 

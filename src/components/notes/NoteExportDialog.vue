@@ -3,13 +3,14 @@
     :show="show"
     @update:show="$emit('update:show', $event)"
     title="导出笔记"
+    preset="card"
     style="width: 420px"
   >
     <div class="export-dialog">
       <div class="export-option">
         <label>导出范围</label>
         <n-radio-group v-model:value="scope">
-          <n-radio value="current">当前书籍</n-radio>
+          <n-radio value="current" :disabled="!bookId">当前书籍</n-radio>
           <n-radio value="all">全部书籍</n-radio>
         </n-radio-group>
       </div>
@@ -34,16 +35,17 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useNoteStore } from '@/stores/noteStore'
-import { useBookStore } from '@/stores/bookStore'
 
 const props = defineProps<{ show: boolean; bookId?: string }>()
 defineEmits<{ 'update:show': [value: boolean] }>()
 
 const noteStore = useNoteStore()
-const bookStore = useBookStore()
-const scope = ref<'current' | 'all'>('current')
+const scope = ref<'current' | 'all'>('all')
+watch(() => props.show, (show) => {
+  if (show) scope.value = props.bookId ? 'current' : 'all'
+}, { immediate: true })
 const format = ref<'markdown' | 'txt' | 'json'>('markdown')
 
 const preview = computed(() => {

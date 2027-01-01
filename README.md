@@ -2,15 +2,17 @@
 
 一款使用 **Tauri 2 + Vue 3** 构建的跨平台桌面电子书阅读器，轻量、快速、注重阅读体验。
 
+当前完成度、已修复问题、待办优先级与回归步骤见 [项目检查与优化清单](docs/quality-checklist.md)。
+
 ## ✨ 功能特性
 
 ### 📚 书架管理
 - 支持单文件与文件夹批量导入书籍
-- 自定义分类管理，网格 / 列表双视图切换
+- 按阅读状态筛选，网格、列表和卡片三种视图
 - 书籍详情、封面展示
 
 ### 📖 阅读器
-- 支持格式：**EPUB**、**AZW3**、**TXT**、**Markdown**
+- 支持 **EPUB**、**AZW3**、**TXT**，**Markdown** 按纯文本显示
 - 拟真纸张翻页动画
 - 5 种阅读主题：明亮、深色、羊皮纸、护眼、墨水屏
 - 8 种字体选择，字号（12–32px）与行高自由调节
@@ -19,15 +21,15 @@
 
 ### 🔖 书签与笔记
 - 一键添加书签（工具栏 / 面板 / 快捷键）
-- 划线高亮与笔记记录
-- 书签、笔记集中管理，支持导出
+- 集中管理书签和已有笔记，笔记支持 Markdown、TXT 和 JSON 导出
+- 阅读器内选区划线和新增笔记仍待接入
 
 ### 📊 阅读统计
 - 阅读日历：直观查看每日阅读打卡情况
 - 时长分布与阅读趋势图表
 
 ### 🌐 其他
-- 界面国际化：简体中文 / English
+- 界面支持简体中文和部分英文翻译
 - 记住窗口大小与位置
 - 本地 SQLite 存储，数据完全留在本机
 
@@ -39,6 +41,7 @@
 | `Ctrl + T` | 打开 / 关闭目录 |
 | `Ctrl + B` | 打开 / 关闭书签面板 |
 | `Ctrl + F` | 打开书内搜索 |
+| `Ctrl + Shift + F` | 在书架等非阅读页面搜索书名或作者 |
 | `Ctrl + D` | 添加书签 |
 | `Esc` | 关闭侧边面板 |
 
@@ -53,7 +56,7 @@
 
 ### 环境要求
 
-- [Node.js](https://nodejs.org/) ≥ 18.18（推荐 20+）
+- [Node.js](https://nodejs.org/) 推荐 22.13+ 的 22.x 或 24.x，以满足当前 ESLint 工具链的版本要求
 - [Rust](https://www.rust-lang.org/tools/install) stable
 - Windows：Microsoft Visual Studio C++ Build Tools 与 [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)（Win11 一般已内置）
 - 其他平台依赖请参考 [Tauri 官方文档](https://v2.tauri.app/start/prerequisites/)
@@ -80,7 +83,10 @@ npm run tauri build
 
 ```bash
 npm run build   # 前端构建（vite build）
+npm run typecheck # Vue 和 TypeScript 类型检查
+npm test        # Vitest 回归测试
 npm run lint    # ESLint 检查
+cargo test --locked --manifest-path src-tauri/Cargo.toml  # 后端测试
 ```
 
 ## 📁 项目结构

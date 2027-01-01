@@ -6,42 +6,26 @@
       v-for="note in notes"
       :key="note.id"
       :highlight="note"
-      @edit="handleEdit"
-      @delete="handleDelete"
+      @edit="$emit('edit', $event)"
+      @delete="$emit('delete', $event)"
     />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue'
-import type { Highlight, Book } from '@/types'
+import { computed } from 'vue'
+import type { Highlight } from '@/types'
 import NoteCard from './NoteCard.vue'
 import { useNoteStore } from '@/stores/noteStore'
 
-const props = defineProps<{ bookId?: string; bookMap?: Map<string, Book> }>()
+const props = defineProps<{ bookId?: string }>()
+defineEmits<{ edit: [highlight: Highlight]; delete: [id: string] }>()
 
 const noteStore = useNoteStore()
-const notes = ref<Highlight[]>([])
-const loading = ref(false)
-
-onMounted(async () => {
-  loading.value = true
-  if (props.bookId) {
-    await noteStore.loadBookHighlights(props.bookId)
-  } else {
-    await noteStore.loadAllHighlights()
-  }
-  notes.value = props.bookId
-    ? noteStore.highlights.filter(h => h.bookId === props.bookId)
-    : noteStore.highlights
-  loading.value = false
-})
-
-watch(() => props.bookId, async (bid) => {
-  notes.value = bid
-    ? noteStore.highlights.filter(h => h.bookId === bid)
-    : noteStore.highlights
-})
+const loading = computed(() => noteStore.loading)
+const notes = computed(() => props.bookId
+  ? noteStore.highlights.filter(h => h.bookId === props.bookId)
+  : noteStore.highlights)
 </script>
 
 <style scoped>

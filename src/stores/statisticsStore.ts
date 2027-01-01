@@ -64,18 +64,20 @@ export const useStatisticsStore = defineStore('statistics', () => {
   async function recordReadingSession(bookId: string, durationSeconds: number, pagesRead = 0): Promise<void> {
     if (durationSeconds <= 0) return
     const date = localDateString()
+    const id = 'daily_' + bookId + '_' + date
     try {
       const db = await getDb()
-      await insertReadingStat(db, { id: crypto.randomUUID(), bookId, date, durationSeconds, pagesRead })
+      await insertReadingStat(db, { id, bookId, date, durationSeconds, pagesRead })
     } catch (e) {
       console.error('Failed to record reading session:', e)
+      return
     }
     const existing = stats.value.find(s => s.bookId === bookId && s.date === date)
     if (existing) {
       existing.durationSeconds += durationSeconds
       existing.pagesRead += pagesRead
     } else {
-      stats.value.push({ id: crypto.randomUUID(), bookId, date, durationSeconds, pagesRead })
+      stats.value.push({ id, bookId, date, durationSeconds, pagesRead })
     }
   }
 

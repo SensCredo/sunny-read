@@ -14,8 +14,8 @@
           <LoadingSpinner v-if="bookStore.loading" message="加载书库..." />
           <EmptyState
             v-else-if="bookStore.filteredBooks.length === 0 && !bookStore.loading"
-            message="还没有添加任何书籍"
-            description="点击上方「导入」按钮或拖拽文件到此处来添加你的第一本书"
+            :message="bookStore.books.length ? '没有符合条件的书籍' : '还没有添加任何书籍'"
+            :description="bookStore.books.length ? '请调整搜索关键词或切换书籍分类' : '点击上方「导入」按钮或拖拽文件到此处来添加你的第一本书'"
           >
             <n-button type="primary" size="large" @click="showImportDialog = true">
               <template #icon><n-icon><AddOutline /></n-icon></template>
@@ -59,6 +59,7 @@ import ContextMenu from '@/components/common/ContextMenu.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import { useBookStore } from '@/stores/bookStore'
+import { useDeleteBook } from '@/composables/useDeleteBook'
 import { useBookshelfStore } from '@/stores/bookshelfStore'
 import type { Book } from '@/types'
 
@@ -102,7 +103,11 @@ function handleEditBook(bookId: string): void {
   selectedBook.value = bookStore.getBookById(bookId) || null
   if (selectedBook.value) showDetail.value = true
 }
-async function handleDeleteBook(bookId: string): Promise<void> { contextMenu.show = false; await bookStore.deleteBook(bookId) }
+const confirmDelete = useDeleteBook()
+function handleDeleteBook(bookId: string): void {
+  contextMenu.show = false
+  confirmDelete(bookId)
+}
 async function handleStatusChange(bookId: string, status: string): Promise<void> {
   contextMenu.show = false
   await bookStore.updateBookMeta(bookId, { status: status as Book['status'] })

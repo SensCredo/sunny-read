@@ -3,6 +3,11 @@
     <ReaderToolbar :visible="toolbarVisible" />
     <div class="reader-main" ref="mainRef">
       <LoadingSpinner v-if="readerStore.isLoading" message="加载中..." />
+      <div v-else-if="readerStore.loadError && !readerStore.currentChapter" class="reader-error" role="alert">
+        <p>无法打开书籍</p>
+        <p>{{ readerStore.loadError }}</p>
+        <router-link to="/">返回书架</router-link>
+      </div>
       <ReaderContent v-else />
     </div>
     <ReadingProgressBar />
@@ -19,6 +24,7 @@
 
 <script setup lang="ts">
 import { ref, onUnmounted, computed, watch } from 'vue'
+import { useMessage } from 'naive-ui'
 import { useReaderStore } from '@/stores/readerStore'
 import { useStatisticsStore } from '@/stores/statisticsStore'
 import ReaderToolbar from './ReaderToolbar.vue'
@@ -36,6 +42,13 @@ import { useQuickBookmark } from '@/composables/useQuickBookmark'
 
 const readerStore = useReaderStore()
 const statsStore = useStatisticsStore()
+const message = useMessage()
+watch(() => readerStore.saveError, error => {
+  if (error) message.error(error)
+})
+watch(() => readerStore.loadError, error => {
+  if (error && readerStore.currentChapter) message.error('无法加载章节，已保留原位置。' + error)
+})
 const { quickAddBookmark } = useQuickBookmark()
 const toolbarVisible = ref(true)
 const mainRef = ref<HTMLElement | null>(null)
@@ -113,15 +126,16 @@ watch(
   () => notifyActivity()
 )
 
-// 有焦点且未挂机才计时；immediate 兼顾挂载时启动
-watch([isFocused, isIdle], ([focused, idle]) => {
-  if (focused && !idle) start()
-  else pause()
-}, { immediate: true })
+// 关闭时必须在 currentBook 清空前同步结算不足 30 秒的尾段。
+watch([isFocused, isIdle, () => readerStore.isReaderOpen, () => !!readerStore.currentChapter],
+  ([focused, idle, open, ready]) => {
+    if (focused && !idle && open && ready) start()
+    else pause()
+  }, { immediate: true, flush: 'sync' })
 
 onUnmounted(() => {
   pause()
-  readerStore.flushProgress()
+  if (hideTimer) clearTimeout(hideTimer)
 })
 </script>
 
@@ -138,5 +152,10 @@ onUnmounted(() => {
   flex: 1;
   overflow: hidden;
   position: relative;
+}
+.reader-error {
+  padding: 80px 24px;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 </style>

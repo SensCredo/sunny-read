@@ -61,15 +61,18 @@ export const useBookStore = defineStore('book', () => {
     loading.value = true
     try {
       const db = await getDb()
-      books.value = await bookQueries.getAllBooks(db, { sort: currentSort.value, filter: currentFilter.value })
+      // 书库、笔记、统计共用完整集合，筛选只作用于 filteredBooks。
+      books.value = await bookQueries.getAllBooks(db, { sort: currentSort.value })
     } catch (e) { console.error('Failed to load books:', e) }
     finally { loading.value = false }
   }
 
   async function importBook(filePath: string): Promise<Book | null> {
     try {
-      const meta = await invoke<RustBookMeta>('parse_book', { filePath })
       const db = await getDb()
+      if (await bookQueries.getBookByFilePath(db, filePath)) throw new Error('该文件已在书库中')
+      const meta = await invoke<RustBookMeta>('parse_book', { filePath })
+      if (!meta.chapters?.length) throw new Error('没有找到可阅读的章节')
       const bookId = crypto.randomUUID()
 
       const book: Book = {
@@ -82,27 +85,23 @@ export const useBookStore = defineStore('book', () => {
         currentChapterIndex: 0, currentCfi: null,
       }
 
-      await bookQueries.insertBook(db, book)
-
       // Extract cover as base64 for EPUB/AZW3 files
       if (meta.format === 'epub' || meta.format === 'azw3') {
         try {
           const coverDataUrl = await invoke<string>('extract_cover', { filePath })
           if (coverDataUrl) {
             book.coverPath = coverDataUrl
-            await bookQueries.updateBook(db, bookId, { coverPath: coverDataUrl })
           }
         } catch { /* best-effort */ }
       }
 
-      // Insert chapters
-      if (meta.chapters?.length) {
-        for (const ch of meta.chapters) {
-          await chapterQueries.insertChapter(db, {
-            id: ch.id, bookId, title: ch.title, level: ch.level,
-            href: ch.href, playOrder: ch.play_order, parentId: ch.parent_id, children: [],
-          })
-        }
+      await bookQueries.insertBook(db, book)
+      try {
+        await chapterQueries.insertChapters(db, bookId, meta.chapters)
+      } catch (error) {
+        // 仅清理本次新建的记录，不能误删同路径的已有书籍。
+        await bookQueries.deleteBook(db, bookId)
+        throw error
       }
 
       books.value.unshift(book)
@@ -116,6 +115,7 @@ export const useBookStore = defineStore('book', () => {
   }
 
   async function importBatch(paths: string[]): Promise<number> {
+    lastImportError.value = ''
     importing.value = true; importProgress.value = { current: 0, total: paths.length }
     let count = 0
     for (const path of paths) { if (await importBook(path)) count++; importProgress.value.current++ }
@@ -123,8 +123,9 @@ export const useBookStore = defineStore('book', () => {
   }
 
   async function deleteBook(id: string): Promise<void> {
-    try { const db = await getDb(); await bookQueries.deleteBook(db, id); books.value = books.value.filter(b => b.id !== id) }
-    catch (e) { console.error('Failed to delete book:', e) }
+    const db = await getDb()
+    await bookQueries.deleteBook(db, id)
+    books.value = books.value.filter(b => b.id !== id)
   }
 
   async function updateBookMeta(id: string, partial: Partial<Book>): Promise<void> {

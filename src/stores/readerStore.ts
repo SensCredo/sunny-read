@@ -1,8 +1,11 @@
-import { defineStore } from 'pinia'
+import { defineStore, storeToRefs } from 'pinia'
 import { ref, computed } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
-import type { Book, TocEntry, ReadingPosition, ReaderSettings, ChapterContent } from '@/types'
+import type { Book, TocEntry, ReadingPosition, ChapterContent } from '@/types'
 import { getDb } from '@/db'
+import { bookPercentage } from '@/composables/readerTheme'
+import { parseBookmarkPosition } from '@/utils/bookmark'
+import { getBookById, updateBook } from '@/db/queries/books'
 import * as chapterQueries from '@/db/queries/chapters'
 import * as readingQueries from '@/db/queries/reading'
 import { useSettingsStore } from './settingsStore'
@@ -12,14 +15,18 @@ export const useReaderStore = defineStore('reader', () => {
   const toc = ref<TocEntry[]>([])
   const currentChapter = ref<TocEntry | null>(null)
   const position = ref<ReadingPosition>({ bookId: '', chapterId: null, cfi: null, characterOffset: 0, percentage: 0 })
-  const settings = ref<ReaderSettings>({ fontFamily: 'system', fontSize: 18, lineHeight: 1.8, marginHorizontal: 20, marginVertical: 16, theme: 'light', readingMode: 'scroll', columnCount: 1, pageAnimation: 'flip' })
+  const preferences = useSettingsStore()
+  const { settings } = storeToRefs(preferences)
+  const { updateSettings } = preferences
   const content = ref('')
   const isLoading = ref(false)
   const isReaderOpen = ref(false)
   const sidebarOpen = ref(false)
   const sidebarTab = ref<'toc' | 'search' | 'bookmarks'>('toc')
-  // 进度条点击跳转：目标章节内的比例；跨章由内容 watch 消费，同章由 seekTick 通知
-  const seekFrac = ref<number | null>(null)
+  const loadError = ref('')
+  const saveError = ref('')
+  let requestId = 0
+  let pendingSave = Promise.resolve()
   const seekTick = ref(0)
   let saveTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -36,144 +43,117 @@ export const useReaderStore = defineStore('reader', () => {
   const hasNextChapter = computed(() => currentChapterIndex.value >= 0 && currentChapterIndex.value < flatToc.value.length - 1)
   const hasPrevChapter = computed(() => currentChapterIndex.value > 0)
 
-  // ---- Settings persistence ----
-  async function saveReaderSettings(): Promise<void> {
-    try {
-      const db = await getDb()
-      const { setSetting } = await import('@/db/queries/settings')
-      await setSetting(db, 'reader_settings', JSON.stringify(settings.value))
-    } catch { /* best-effort */ }
-  }
-
-  async function loadReaderSettings(): Promise<void> {
-    try {
-      const db = await getDb()
-      const { getSetting } = await import('@/db/queries/settings')
-      const raw = await getSetting(db, 'reader_settings')
-      if (raw) {
-        const saved = JSON.parse(raw) as Partial<ReaderSettings>
-        settings.value = { ...settings.value, ...saved }
-      }
-    } catch { /* use defaults */ }
-  }
-
-  function updateSettings(partial: Partial<ReaderSettings>): void {
-    // When switching to scroll mode, always force single column
-    if (partial.readingMode === 'scroll' && (partial.columnCount === undefined || settings.value.columnCount === 2)) {
-      partial.columnCount = 1
-    }
-    settings.value = { ...settings.value, ...partial }
-    saveReaderSettings()
-  }
-
   // ---- Book lifecycle ----
   // target：外部跳转目标（如书签），优先于上次阅读进度恢复
   async function openBook(bookId: string, target?: { chapterId: string | null; frac: number | null }): Promise<void> {
-    isReaderOpen.value = true; isLoading.value = true
+    const request = ++requestId
+    isReaderOpen.value = true
+    isLoading.value = true
+    loadError.value = ''
     try {
       const db = await getDb()
-      const bookRow = await import('@/db/queries/books').then(m => m.getBookById(db, bookId))
-      if (!bookRow) throw new Error('Book not found')
-      currentBook.value = bookRow
-
+      const book = await getBookById(db, bookId)
+      if (!book) throw new Error('书库中没有这本书')
       let chapters = await chapterQueries.getChaptersByBookId(db, bookId)
-      chapters = await refreshLegacyChaptersIfNeeded(db, bookRow, chapters)
-      toc.value = buildTocTree(chapters)
-
+      chapters = await refreshLegacyChaptersIfNeeded(db, book, chapters)
+      if (!chapters.length) throw new Error('这本书没有可阅读的章节')
       const progress = await readingQueries.getProgress(db, bookId)
-      position.value = progress || { bookId, chapterId: null, cfi: null, characterOffset: 0, percentage: 0 }
-
-      // Load app defaults first, then overlay persisted reader settings
-      const settingsStore = useSettingsStore()
-      await settingsStore.loadSettings()
-      settings.value = {
-        fontFamily: settingsStore.settings.defaultFontFamily,
-        fontSize: settingsStore.settings.defaultFontSize,
-        lineHeight: settingsStore.settings.defaultLineHeight,
-        marginHorizontal: 20, marginVertical: 16,
-        theme: settingsStore.settings.defaultReaderTheme,
-        readingMode: settingsStore.settings.defaultReadingMode,
-        columnCount: 1,
-        pageAnimation: 'flip',
-      }
-      await loadReaderSettings()
-      // 滚动模式只有单栏有意义，清理持久化的脏状态
-      if (settings.value.readingMode === 'scroll') settings.value.columnCount = 1
-
-      const targetChapter = target?.chapterId ? chapters.find(c => c.id === target.chapterId) : undefined
-      const t = targetChapter ?? findChapterForPosition(chapters, progress)
-      if (t) {
-        // 初次渲染时 resolveInitialFrac 优先消费 seekFrac，渲染器据此恢复章节内位置
-        if (targetChapter && target?.frac != null) seekFrac.value = target.frac
-        await loadChapterContent(t)
-      } else if (flatToc.value.length > 0) await loadChapterContent(flatToc.value[0])
-    } finally { isLoading.value = false }
+      await preferences.loadSettings()
+      if (request !== requestId) return
+      currentBook.value = book
+      toc.value = buildTocTree(chapters)
+      position.value = progress ?? { bookId, chapterId: null, cfi: null, characterOffset: 0, percentage: 0 }
+      const external = chapters.find(c => c.id === target?.chapterId)
+      const chapter = external ?? findChapterForPosition(chapters, progress)!
+      await loadChapterContent(chapter, external ? target?.frac ?? 0 : undefined)
+    } catch (error) {
+      if (request === requestId) loadError.value = String(error)
+    } finally {
+      if (request === requestId) isLoading.value = false
+    }
   }
 
   async function closeBook(): Promise<void> {
-    await flushProgress()
+    ++requestId
     isReaderOpen.value = false
-    currentBook.value = null; toc.value = []; currentChapter.value = null; content.value = ''; sidebarOpen.value = false
+    const saved = flushProgress()
+    isLoading.value = false
+    loadError.value = ''
+    currentBook.value = null
+    toc.value = []
+    currentChapter.value = null
+    content.value = ''
+    sidebarOpen.value = false
+    position.value = { bookId: '', chapterId: null, cfi: null, characterOffset: 0, percentage: 0 }
+    await saved
   }
 
-  async function loadChapterContent(chapter: TocEntry): Promise<void> {
-    if (!currentBook.value) return
+  // 章节、正文和位置只在同一次请求成功后一起更新。
+  async function loadChapterContent(chapter: TocEntry, frac?: number): Promise<void> {
+    const book = currentBook.value
+    if (!book || book.id !== chapter.bookId) return
+    const request = ++requestId
     isLoading.value = true
+    loadError.value = ''
     try {
-      const result = await invoke<ChapterContent>('read_chapter', { filePath: currentBook.value.filePath, format: currentBook.value.format, href: chapter.href })
+      const result = await invoke<ChapterContent>('read_chapter', { filePath: book.filePath, format: book.format, href: chapter.href })
+      if (request !== requestId) return
       currentChapter.value = chapter
       content.value = result.content
-      const idx = flatToc.value.findIndex(c => c.id === chapter.id)
-      // 重新打开同一章（如退出后再进入）时保留章节内已保存的位置；跨章导航才归零
-      const sameChapter = position.value.chapterId === chapter.id
+      const restore = frac == null && position.value.chapterId === chapter.id
+      const ratio = frac ?? (restore ? parseBookmarkPosition(position.value.cfi) : null)
       position.value = {
-        bookId: currentBook.value.id,
-        chapterId: chapter.id,
-        cfi: sameChapter ? position.value.cfi : null,
-        characterOffset: sameChapter ? position.value.characterOffset : 0,
-        percentage: flatToc.value.length > 0 && idx >= 0 ? idx / flatToc.value.length : 0,
+        bookId: book.id, chapterId: chapter.id,
+        cfi: ratio == null ? null : 'frac:' + ratio.toFixed(5),
+        characterOffset: restore ? position.value.characterOffset : 0,
+        percentage: ratio == null && restore ? position.value.percentage :
+          bookPercentage(currentChapterIndex.value, ratio ?? 0, flatToc.value.length),
       }
-    } finally { isLoading.value = false }
+      scheduleProgressSave()
+    } catch (error) {
+      if (request === requestId) loadError.value = String(error)
+    } finally {
+      if (request === requestId) isLoading.value = false
+    }
   }
 
-  async function navigateNext() { if (hasNextChapter.value) await loadChapterContent(flatToc.value[currentChapterIndex.value + 1]) }
-  async function navigatePrev() { if (hasPrevChapter.value) await loadChapterContent(flatToc.value[currentChapterIndex.value - 1]) }
+  async function navigateNext() {
+    if (hasNextChapter.value) await loadChapterContent(flatToc.value[currentChapterIndex.value + 1], 0)
+  }
 
-  function setPosition(pos: Partial<ReadingPosition>) { position.value = { ...position.value, ...pos }; scheduleProgressSave() }
+  async function navigatePrev() {
+    if (hasPrevChapter.value) {
+      await loadChapterContent(flatToc.value[currentChapterIndex.value - 1], settings.value.readingMode === 'paginated' ? 1 : 0)
+    }
+  }
 
-  // 进度条点击跳转：整书比例 → 目标章节 + 章节内比例
+  function setPosition(pos: Partial<ReadingPosition>) {
+    if (!currentChapter.value || isLoading.value) return
+    position.value = { ...position.value, ...pos }
+    scheduleProgressSave()
+  }
+
   async function seekToRatio(ratio: number): Promise<void> {
     const list = flatToc.value
-    if (!list.length) return
-    const clamped = Math.min(0.999, Math.max(0, ratio))
-    const idx = Math.min(list.length - 1, Math.floor(clamped * list.length))
-    const frac = clamped * list.length - idx
-    const target = list[idx]
-    if (!target) return
-    if (currentChapter.value && target.id === currentChapter.value.id) {
-      seekFrac.value = frac
-      seekTick.value++
-      return
-    }
-    seekFrac.value = frac
-    await loadChapterContent(target)
+    if (!list.length || !Number.isFinite(ratio)) return
+    const scaled = Math.min(1, Math.max(0, ratio)) * list.length
+    const idx = Math.min(list.length - 1, Math.floor(scaled))
+    await goToBookmark(list[idx].id, scaled - idx)
   }
 
-  // 书签跳转：章节 + 章节内比例（frac 为 null 时退化为章节开头）
   async function goToBookmark(chapterId: string | null, frac: number | null): Promise<void> {
     const chapter = (chapterId && flatToc.value.find(c => c.id === chapterId)) || flatToc.value[0]
     if (!chapter) return
-    if (frac == null) {
-      await loadChapterContent(chapter)
+    const ratio = Math.min(1, Math.max(0, frac ?? 0))
+    if (currentChapter.value?.id !== chapter.id || isLoading.value) {
+      await loadChapterContent(chapter, ratio)
       return
     }
-    if (currentChapter.value && currentChapter.value.id === chapter.id) {
-      seekFrac.value = frac
-      seekTick.value++
-      return
-    }
-    seekFrac.value = frac
-    await loadChapterContent(chapter)
+    setPosition({
+      cfi: 'frac:' + ratio.toFixed(5), characterOffset: 0,
+      percentage: bookPercentage(currentChapterIndex.value, ratio, flatToc.value.length),
+    })
+    seekTick.value++
   }
 
   function toggleSidebar(tab?: 'toc' | 'search' | 'bookmarks') {
@@ -184,22 +164,39 @@ export const useReaderStore = defineStore('reader', () => {
   }
 
   // ---- Progress save ----
-  function scheduleProgressSave() { if (saveTimer) clearTimeout(saveTimer); saveTimer = setTimeout(() => flushProgress(), 2000) }
-
-  async function flushProgress(): Promise<void> {
-    if (!currentBook.value) return
-    position.value = { ...position.value, bookId: currentBook.value.id }
-    try {
-      const db = await getDb()
-      await readingQueries.saveProgress(db, position.value)
-      await (await import('@/db/queries/books')).updateBook(db, currentBook.value.id, {
-        progress: position.value.percentage, lastRead: new Date().toISOString(),
-        currentChapterIndex: currentChapterIndex.value, currentCfi: position.value.cfi,
-      })
-    } catch (e) { console.error('Failed to save progress:', e) }
+  function scheduleProgressSave() {
+    if (saveTimer) clearTimeout(saveTimer)
+    saveTimer = setTimeout(flushProgress, 2000)
   }
 
-  return { currentBook, toc, currentChapter, position, settings, content, isLoading, isReaderOpen, sidebarOpen, sidebarTab, seekFrac, seekTick, currentChapterIndex, hasNextChapter, hasPrevChapter, flatToc, openBook, closeBook, loadChapterContent, navigateNext, navigatePrev, setPosition, seekToRatio, goToBookmark, updateSettings, toggleSidebar, flushProgress }
+  function flushProgress(): Promise<void> {
+    if (saveTimer) clearTimeout(saveTimer)
+    saveTimer = null
+    if (!currentChapter.value || !currentBook.value) return pendingSave
+    // 离开页面时先捕获快照，串行写入，避免迟到的保存覆盖新位置。
+    const snapshot = { ...position.value }
+    const index = currentChapterIndex.value
+    const lastRead = new Date().toISOString()
+    pendingSave = pendingSave.then(async () => {
+      const db = await getDb()
+      await readingQueries.saveProgress(db, snapshot)
+      await updateBook(db, snapshot.bookId, {
+        progress: snapshot.percentage, lastRead, currentChapterIndex: index, currentCfi: snapshot.cfi,
+      })
+      saveError.value = ''
+    }).catch(e => {
+      saveError.value = '阅读进度保存失败，请检查数据库和磁盘空间'
+      console.error('Failed to save progress:', e)
+    })
+    return pendingSave
+  }
+
+  return {
+    currentBook, toc, currentChapter, position, settings, content, isLoading, isReaderOpen,
+    sidebarOpen, sidebarTab, loadError, saveError, seekTick, currentChapterIndex, hasNextChapter,
+    hasPrevChapter, flatToc, openBook, closeBook, loadChapterContent, navigateNext, navigatePrev,
+    setPosition, seekToRatio, goToBookmark, updateSettings, toggleSidebar, flushProgress,
+  }
 })
 
 function buildTocTree(chapters: TocEntry[]): TocEntry[] {

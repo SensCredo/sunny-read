@@ -48,7 +48,6 @@ const { quickAddBookmark } = useQuickBookmark()
 const pinned = ref(false)
 
 function goBack(): void {
-  readerStore.closeBook()
   router.push('/')
 }
 </script>

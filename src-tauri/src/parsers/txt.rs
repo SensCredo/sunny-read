@@ -27,7 +27,7 @@ impl TxtParser {
 
         let file_size = bytes.len() as u64;
         let boundaries = Self::detect_chapters(&content);
-        let chapters = Self::build_chapter_infos(&boundaries, content.len(), file_path);
+        let chapters = Self::build_chapter_infos(&boundaries, content.len());
 
         Ok(BookMetadata {
             title,
@@ -44,15 +44,15 @@ impl TxtParser {
         })
     }
 
-    pub fn read_chapter(file_path: &Path, start_offset: usize, end_offset: usize) -> Result<String, String> {
-        let bytes = fs::read(file_path).map_err(|e| format!("Cannot read file: {}", e))?;
-        let content = detect_and_decode(&bytes)?;
-
-        let chars: Vec<char> = content.chars().collect();
-        let start = start_offset.min(chars.len());
-        let end = end_offset.min(chars.len());
-
-        Ok(chars[start..end].iter().collect())
+    // 正则匹配位置和 String::len 都是解码后 UTF-8 字节偏移，旧书也使用此格式。
+    pub fn chapter_text<'a>(content: &'a str, href: &str) -> Result<&'a str, String> {
+        let Some(range) = href.strip_prefix("offset:") else {
+            return Ok(content); // 兼容旧版整本读取
+        };
+        let (start, end) = range.split_once(':')
+            .and_then(|(a, b)| Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?)))
+            .ok_or_else(|| "无效的文本章节位置".to_string())?;
+        content.get(start..end).ok_or_else(|| "章节位置失效，请检查原文件是否已修改".to_string())
     }
 
     pub fn read_full_text(file_path: &Path) -> Result<String, String> {
@@ -64,15 +64,15 @@ impl TxtParser {
         // Chinese + English chapter patterns
         let patterns = [
             // 第X章, 第X节, 第X回, 第X卷
-            r"(?m)^\s*第[一二三四五六七八九十百千万零\d]+[章节回卷部集篇]\s*[^\n]*",
+            r"(?m)^[^\S\r\n]*第[一二三四五六七八九十百千万零〇两\d]+[章节回卷部集篇][^\r\n]*",
             // Chapter X, Part X
-            r"(?m)^\s*(Chapter|Part|Section|Book)\s+[\dIVX]+[^\n]*",
+            r"(?mi)^[^\S\r\n]*(Chapter|Part|Section|Book)[^\S\r\n]+[\dIVX]+[^\r\n]*",
             // Numbered sections: X. Title, X、Title
-            r"(?m)^\s*\d+[\.\、\s]\s*[^\n]{1,80}",
+            r"(?m)^[^\S\r\n]*\d+[.、 \t][^\r\n]{1,80}",
             // Roman numeral chapters
-            r"(?m)^\s*[IVX]+\.\s+[^\n]{1,80}",
+            r"(?m)^[^\S\r\n]*[IVX]+\.[^\S\r\n]+[^\r\n]{1,80}",
             // Prologue, Epilogue, Preface, etc.
-            r"(?m)^\s*(序[章节言]|前言|楔子|尾声|后记|附录|番外)[^\n]*",
+            r"(?m)^[^\S\r\n]*(序[章节言]|前言|楔子|尾声|后记|附录|番外)[^\r\n]*",
         ];
 
         let mut all_matches: Vec<(usize, &str)> = Vec::new();
@@ -85,15 +85,12 @@ impl TxtParser {
             }
         }
 
-        // Sort by position and deduplicate near matches
+        // 相邻短章也要保留，只合并同一行命中的多个规则。
         all_matches.sort_by_key(|(pos, _)| *pos);
+        all_matches.dedup_by_key(|(pos, _)| *pos);
         let mut boundaries = Vec::new();
 
         for (pos, text) in all_matches {
-            // Skip if within 100 chars of previous boundary
-            if boundaries.last().map_or(false, |b: &ChapterBoundary| pos < b.offset + 100) {
-                continue;
-            }
             let cleaned_title = text.trim().to_string();
             boundaries.push(ChapterBoundary {
                 title: cleaned_title,
@@ -105,7 +102,7 @@ impl TxtParser {
         boundaries
     }
 
-    fn build_chapter_infos(boundaries: &[ChapterBoundary], total_len: usize, _file_path: &Path) -> Vec<ChapterInfo> {
+    fn build_chapter_infos(boundaries: &[ChapterBoundary], total_len: usize) -> Vec<ChapterInfo> {
         let mut infos = Vec::new();
 
         if boundaries.is_empty() {
@@ -132,12 +129,39 @@ impl TxtParser {
                 id: Uuid::new_v4().to_string(),
                 title: boundary.title.clone(),
                 level: boundary.level,
-                href: format!("offset:{}:{}", boundary.offset, end),
+                // 第一章同时保留标题前的序文、书名等内容。
+                href: format!("offset:{}:{}", if i == 0 { 0 } else { boundary.offset }, end),
                 play_order: (i + 1) as u32,
                 parent_id: None,
             });
         }
 
         infos
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn multibyte_chapters_round_trip_without_dropping_preface_or_short_chapters() {
+        let text = "书名\r\n第一章\r\n正文🌞\r\n第二章 夜\n夜色\nChapter 3\nEnd";
+        let boundaries = TxtParser::detect_chapters(text);
+        let chapters = TxtParser::build_chapter_infos(&boundaries, text.len());
+        assert_eq!(chapters.len(), 3);
+        assert_eq!(chapters[0].title, "第一章");
+        let parts: Vec<_> = chapters.iter()
+            .map(|ch| TxtParser::chapter_text(text, &ch.href).unwrap()).collect();
+        assert_eq!(parts[1], "第二章 夜\n夜色\n");
+        assert_eq!(parts.concat(), text);
+    }
+
+    #[test]
+    fn stale_or_malformed_offsets_are_errors() {
+        for href in ["offset:1:3", "offset:3:0", "offset:0:9", "offset:x:3", "offset:0"] {
+            assert!(TxtParser::chapter_text("书", href).is_err());
+        }
+        assert_eq!(TxtParser::chapter_text("书", "offset:0:3").unwrap(), "书");
     }
 }

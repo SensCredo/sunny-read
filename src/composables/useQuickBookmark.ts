@@ -11,12 +11,12 @@ export function useQuickBookmark() {
   const bookmarkStore = useBookmarkStore()
 
   async function quickAddBookmark(): Promise<void> {
-    if (!readerStore.currentBook) return
+    if (!readerStore.currentBook || !readerStore.currentChapter || readerStore.isLoading) return
     const chapter = readerStore.currentChapter
     const result = await bookmarkStore.addBookmark({
       bookId: readerStore.currentBook.id,
       chapterId: chapter?.id || null,
-      position: readerStore.position.cfi || 'frac:0',
+      position: readerStore.position.cfi || 'frac:0.00000',
       title: chapter?.title || '',
       note: '',
     })

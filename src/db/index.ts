@@ -1,17 +1,18 @@
 import Database from '@tauri-apps/plugin-sql'
 
-let db: Database | null = null
-let migrationsRan = false
+let ready: Promise<Database> | null = null
 
 export async function getDb(): Promise<Database> {
-  if (!db) {
-    db = await Database.load('sqlite:sunny-read.db')
-    if (!migrationsRan) {
-      await runMigrations(db)
-      migrationsRan = true
-    }
+  if (!ready) {
+    ready = Database.load('sqlite:sunny-read.db').then(async database => {
+      await runMigrations(database)
+      return database
+    }).catch(error => {
+      ready = null
+      throw error
+    })
   }
-  return db
+  return ready
 }
 
 export async function initDatabase(): Promise<void> {
@@ -24,7 +25,14 @@ async function runMigrations(database: Database): Promise<void> {
     try {
       await database.execute(sql, [])
     } catch (e) {
-      console.error('Migration error:', e)
+      // 旧版统计可能同书同日有多行，保留历史数据，后续通过稳定主键累加。
+      if (sql.startsWith('CREATE UNIQUE INDEX') && String(e).includes('UNIQUE constraint failed')) {
+        console.warn('Legacy reading statistics have duplicate dates:', e)
+      } else if (sql.startsWith('CREATE VIRTUAL TABLE')) {
+        console.warn('Full text index unavailable:', e)
+      } else {
+        throw e
+      }
     }
   }
   await ensureBooksFormatConstraint(database)
@@ -87,6 +95,5 @@ async function ensureBooksFormatConstraint(database: Database): Promise<void> {
 }
 
 export function closeDb(): void {
-  db = null
-  migrationsRan = false
+  ready = null
 }

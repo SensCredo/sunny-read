@@ -75,6 +75,7 @@
 import { ref, watch } from 'vue'
 import { TrashOutline } from '@vicons/ionicons5'
 import { useBookStore } from '@/stores/bookStore'
+import { useDeleteBook } from '@/composables/useDeleteBook'
 import type { Book, BookStatus } from '@/types'
 import BookCover from '@/components/common/BookCover.vue'
 
@@ -134,10 +135,10 @@ async function saveRating(val: number): Promise<void> {
   }
 }
 
-async function handleDelete(): Promise<void> {
+const confirmDelete = useDeleteBook()
+function handleDelete(): void {
   if (!props.book) return
-  await bookStore.deleteBook(props.book.id)
-  emit('update:show', false)
+  confirmDelete(props.book.id, () => emit('update:show', false))
 }
 
 function formatSize(bytes: number): string {

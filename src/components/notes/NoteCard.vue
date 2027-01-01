@@ -11,7 +11,12 @@
       <span class="meta-date">{{ formatDate(highlight.createdAt) }}</span>
       <div class="meta-actions">
         <n-button text size="tiny" @click="$emit('edit', highlight)">编辑</n-button>
-        <n-button text size="tiny" type="error" @click="$emit('delete', highlight.id)">删除</n-button>
+        <n-popconfirm @positive-click="$emit('delete', highlight.id)">
+          <template #trigger>
+            <n-button text size="tiny" type="error">删除</n-button>
+          </template>
+          确定删除这条划线和批注吗？
+        </n-popconfirm>
       </div>
     </div>
   </div>
@@ -20,12 +25,13 @@
 <script setup lang="ts">
 import { PencilOutline } from '@vicons/ionicons5'
 import type { Highlight } from '@/types'
+import { parseDbDate } from '@/utils/date'
 
 defineProps<{ highlight: Highlight }>()
 defineEmits<{ edit: [highlight: Highlight]; delete: [id: string] }>()
 
 function formatDate(d: string): string {
-  return new Date(d).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return parseDbDate(d)?.toLocaleString('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) ?? ''
 }
 </script>
 

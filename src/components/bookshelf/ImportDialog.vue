@@ -111,18 +111,17 @@ async function openFolderDialog(): Promise<void> {
       lastError.value = ''
       const { invoke } = await import('@tauri-apps/api/core')
       const metadataList = await invoke<Array<{ file_path: string; format: string }>>('parse_folder', { folderPath })
-      if (metadataList?.length) {
-        let count = 0
-        for (const meta of metadataList) {
-          if (meta.file_path) {
-            const book = await bookStore.importBook(meta.file_path)
-            if (book) count++
-          }
-        }
-        await bookStore.loadBooks()
-        notification.success({ title: '批量导入完成', description: `成功导入 ${count} 本书`, duration: 3000 })
-        emit('update:show', false)
+      if (!metadataList?.length) {
+        lastError.value = '该目录中没有可导入的电子书'
+        return
       }
+      const count = await bookStore.importBatch(metadataList.map(item => item.file_path))
+      if (count < metadataList.length) {
+        lastError.value = `成功导入 ${count} 本，未导入 ${metadataList.length - count} 本。最后一条错误：${bookStore.lastImportError}`
+        return
+      }
+      notification.success({ title: '批量导入完成', description: `成功导入 ${count} 本书`, duration: 3000 })
+      emit('update:show', false)
     }
   } catch (e) {
     lastError.value = '批量导入出错: ' + String(e)

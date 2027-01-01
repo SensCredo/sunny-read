@@ -27,6 +27,7 @@ declare module 'vue' {
     HighlightPopover: typeof import('./components/reader/HighlightPopover.vue')['default']
     ImportDialog: typeof import('./components/bookshelf/ImportDialog.vue')['default']
     LoadingSpinner: typeof import('./components/common/LoadingSpinner.vue')['default']
+    MatchText: typeof import('./components/search/MatchText.vue')['default']
     NAlert: typeof import('naive-ui')['NAlert']
     NButton: typeof import('naive-ui')['NButton']
     NButtonGroup: typeof import('naive-ui')['NButtonGroup']

@@ -72,7 +72,9 @@ pub async fn parse_folder(folder_path: String) -> Result<Vec<FolderEntry>, Strin
         if let Ok(entries) = std::fs::read_dir(dir) {
             for entry in entries.flatten() {
                 let path = entry.path();
-                if path.is_dir() {
+                let Ok(kind) = entry.file_type() else { continue };
+                if kind.is_symlink() { continue; }
+                if kind.is_dir() {
                     walk_dir(&path, results, supported);
                 } else if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
                     if supported.contains(&ext.to_lowercase().as_str()) {
@@ -86,6 +88,8 @@ pub async fn parse_folder(folder_path: String) -> Result<Vec<FolderEntry>, Strin
         }
     }
 
-    walk_dir(Path::new(&folder_path), &mut results, &supported);
+    let root = Path::new(&folder_path);
+    std::fs::read_dir(root).map_err(|e| format!("无法打开目录: {}", e))?;
+    walk_dir(root, &mut results, &supported);
     Ok(results)
 }

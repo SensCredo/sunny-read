@@ -36,7 +36,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { BookmarkOutline } from '@vicons/ionicons5'
 import { useReaderStore } from '@/stores/readerStore'
@@ -60,12 +60,6 @@ const readerBookmarks = computed(() =>
     ? bookmarkStore.bookmarks.filter(b => b.bookId === readerStore.currentBook!.id)
     : []
 )
-
-onMounted(async () => {
-  if (readerStore.currentBook) {
-    await bookmarkStore.loadBookmarks(readerStore.currentBook.id)
-  }
-})
 
 function goTo(bm: Bookmark): void {
   void jump(bm)

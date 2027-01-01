@@ -2,7 +2,8 @@
   <n-modal
     :show="isOpen"
     @update:show="close"
-    title="全文搜索"
+    title="搜索书名或作者"
+    preset="card"
     style="width: 600px"
     :mask-closable="true"
   >
@@ -10,7 +11,7 @@
       <n-input
         ref="inputRef"
         v-model:value="searchQuery"
-        placeholder="输入关键词搜索全书库..."
+        placeholder="搜索书名或作者..."
         size="large"
         clearable
         @keyup.enter="doSearch"
@@ -40,9 +41,8 @@
             <n-tag :bordered="false" size="tiny" type="info">
               {{ getBookTitle(result.bookId) }}
             </n-tag>
-            <span class="item-chapter">{{ result.chapterTitle }}</span>
           </div>
-          <div class="item-snippet" v-html="highlightMatch(result.text, searchQuery)" />
+          <MatchText class="item-snippet" :text="result.text" :query="searchQuery" />
         </div>
       </div>
     </div>
@@ -51,6 +51,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
+import MatchText from './MatchText.vue'
 import { useRouter } from 'vue-router'
 import { SearchOutline } from '@vicons/ionicons5'
 import { useSearchStore } from '@/stores/searchStore'
@@ -77,7 +78,7 @@ async function doSearch(): Promise<void> {
   searching.value = true
   try {
     // Client-side search across book titles and authors
-    const q = searchQuery.value.toLowerCase()
+    const q = searchQuery.value.trim().toLowerCase()
     const results: SearchResult[] = []
 
     for (const book of bookStore.books) {
@@ -100,17 +101,11 @@ async function doSearch(): Promise<void> {
 }
 
 function onInputChange(): void {
-  if (searchQuery.value.length >= 2) {
+  if (searchQuery.value.trim()) {
     doSearch()
   } else {
     searchResults.value = []
   }
-}
-
-function highlightMatch(text: string, query: string): string {
-  if (!query) return text
-  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return text.replace(new RegExp(`(${escaped})`, 'gi'), '<mark>$1</mark>')
 }
 
 function goToResult(result: SearchResult): void {
@@ -176,11 +171,6 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   margin-bottom: 6px;
-}
-
-.item-chapter {
-  font-size: 12px;
-  color: var(--app-text-secondary);
 }
 
 .item-snippet {

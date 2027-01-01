@@ -65,8 +65,8 @@ defineEmits<{ import: [] }>()
 
 const bookshelfStore = useBookshelfStore()
 const bookStore = useBookStore()
-const searchText = ref('')
-const sortOption = ref('lastRead-desc')
+const searchText = ref(bookStore.searchQuery)
+const sortOption = ref(bookStore.currentSort.field + '-' + bookStore.currentSort.direction)
 
 const sortOptions = [
   { label: '最近阅读', value: 'lastRead-desc' },

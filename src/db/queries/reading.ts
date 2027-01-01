@@ -57,12 +57,12 @@ export async function getReadingStats(
   }))
 }
 
-// 按（书, 日）UPSERT 累加，重放安全；依赖 idx_reading_stats_book_date 唯一索引
+// 新库按书和日期唯一，旧库可能没有该索引，使用同一天稳定的主键兼容两种情况。
 export async function insertReadingStat(db: Database, stat: ReadingStat): Promise<void> {
   await db.execute(
     `INSERT INTO reading_stats (id, book_id, date, duration_seconds, pages_read)
      VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(book_id, date) DO UPDATE SET
+     ON CONFLICT DO UPDATE SET
        duration_seconds = duration_seconds + excluded.duration_seconds,
        pages_read = pages_read + excluded.pages_read`,
     [stat.id, stat.bookId, stat.date, stat.durationSeconds, stat.pagesRead]

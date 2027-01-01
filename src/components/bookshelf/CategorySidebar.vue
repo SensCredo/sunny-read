@@ -41,7 +41,7 @@ import type { BookStatus } from '@/types'
 
 const bookshelfStore = useBookshelfStore()
 const bookStore = useBookStore()
-const selectedCategory = ref<string | null>(null)
+const selectedCategory = ref(bookshelfStore.selectedCategoryId || 'all')
 
 function renderIcon(icon: typeof BookOutline) {
   return () => h(NIcon, null, { default: () => h(icon) })

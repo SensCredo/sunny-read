@@ -3,6 +3,7 @@
     :show="show"
     @update:show="$emit('update:show', $event)"
     :title="t('bookmarks.edit')"
+    preset="card"
     style="width: 400px"
   >
     <div class="edit-dialog">
@@ -46,8 +47,8 @@ const emit = defineEmits<{
 const editTitle = ref('')
 const editNote = ref('')
 
-watch(() => props.bookmark, (bm) => {
-  if (bm) {
+watch([() => props.bookmark, () => props.show], ([bm, show]) => {
+  if (bm && show) {
     editTitle.value = bm.title
     editNote.value = bm.note
   }

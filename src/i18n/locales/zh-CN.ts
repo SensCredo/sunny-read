@@ -114,9 +114,9 @@ export default {
     scroll: '滚动',
     paginated: '翻页',
     libraryPaths: '书库路径',
-    exportData: '导出数据',
+    exportData: '导出阅读设置',
     importData: '导入数据',
-    resetDb: '重置数据库',
+    resetDb: '恢复默认阅读设置',
     resetWarning: '此操作不可恢复，确定要重置数据库吗？',
   },
   common: {

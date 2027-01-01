@@ -35,10 +35,12 @@ import type { DataTableColumn } from 'naive-ui'
 import DefaultLayout from '@/layouts/DefaultLayout.vue'
 import ImportDialog from '@/components/bookshelf/ImportDialog.vue'
 import { useBookStore } from '@/stores/bookStore'
+import { useDeleteBook } from '@/composables/useDeleteBook'
 import type { Book } from '@/types'
 
 const router = useRouter()
 const bookStore = useBookStore()
+const confirmDelete = useDeleteBook()
 const showImport = ref(false)
 
 function formatDate(dateStr: string): string {
@@ -85,7 +87,7 @@ const columns: DataTableColumn<Book>[] = [
       return h('div', { style: { display: 'flex', gap: '4px' } }, [
         h(NButton, { size: 'tiny', text: true, onClick: () => router.push(`/reader/${row.id}`) },
           { icon: () => h(NIcon, null, { default: () => h(EyeOutline) }) }),
-        h(NButton, { size: 'tiny', text: true, type: 'error', onClick: () => bookStore.deleteBook(row.id) },
+        h(NButton, { size: 'tiny', text: true, type: 'error', onClick: () => confirmDelete(row.id) },
           { icon: () => h(NIcon, null, { default: () => h(TrashOutline) }) }),
       ])
     },

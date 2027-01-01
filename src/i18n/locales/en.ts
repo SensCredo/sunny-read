@@ -114,9 +114,9 @@ export default {
     scroll: 'Scroll',
     paginated: 'Paginated',
     libraryPaths: 'Library Paths',
-    exportData: 'Export Data',
+    exportData: 'Export reading preferences',
     importData: 'Import Data',
-    resetDb: 'Reset Database',
+    resetDb: 'Reset reading preferences',
     resetWarning: 'This action cannot be undone. Are you sure?',
   },
   common: {

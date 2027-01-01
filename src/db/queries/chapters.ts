@@ -30,23 +30,20 @@ export async function updateChapterMeta(
   )
 }
 
-export async function insertChapter(db: Database, chapter: { id: string; bookId: string; title: string; level: number; href: string; playOrder: number; parentId: string | null; content?: string; wordCount?: number }): Promise<void> {
-  await db.execute(
-    `INSERT OR REPLACE INTO chapters (id, book_id, title, level, href, play_order, parent_id, content, word_count)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [chapter.id, chapter.bookId, chapter.title, chapter.level, chapter.href,
-     chapter.playOrder, chapter.parentId, chapter.content || null,
-     chapter.wordCount || 0]
-  )
-}
-
+// 一次 SQL 写入整本目录。避免逐章 IPC，并允许子章节先于父章节出现。
 export async function insertChapters(
   db: Database,
-  chapters: Array<{ id: string; bookId: string; title: string; level: number; href: string; playOrder: number; parentId: string | null }>
+  bookId: string,
+  chapters: Array<{ id: string; title: string; level: number; href: string; play_order: number; parent_id: string | null }>
 ): Promise<void> {
-  for (const ch of chapters) {
-    await insertChapter(db, ch)
-  }
+  await db.execute(
+    `INSERT INTO chapters (id, book_id, title, level, href, play_order, parent_id)
+     SELECT json_extract(value, '$.id'), ?, json_extract(value, '$.title'),
+            json_extract(value, '$.level'), json_extract(value, '$.href'),
+            json_extract(value, '$.play_order'), json_extract(value, '$.parent_id')
+     FROM json_each(?)`,
+    [bookId, JSON.stringify(chapters)]
+  )
 }
 
 export async function getChapterContent(db: Database, id: string): Promise<ChapterContent | null> {
