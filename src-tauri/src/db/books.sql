@@ -1,0 +1,23 @@
+CREATE TABLE IF NOT EXISTS books (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  author TEXT DEFAULT '',
+  cover_path TEXT,
+  file_path TEXT NOT NULL UNIQUE,
+  format TEXT NOT NULL CHECK(format IN ('epub','txt','pdf','mobi','cbz','azw3')),
+  file_size INTEGER NOT NULL DEFAULT 0,
+  import_date TEXT NOT NULL DEFAULT (datetime('now')),
+  last_read TEXT,
+  progress REAL NOT NULL DEFAULT 0,
+  rating INTEGER DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'unread' CHECK(status IN ('unread','reading','finished','abandoned')),
+  description TEXT DEFAULT '',
+  publisher TEXT DEFAULT '',
+  isbn TEXT DEFAULT '',
+  language TEXT DEFAULT '',
+  page_count INTEGER DEFAULT 0,
+  current_chapter_index INTEGER DEFAULT 0,
+  current_cfi TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

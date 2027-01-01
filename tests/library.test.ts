@@ -3,14 +3,10 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useBookStore } from '@/stores/bookStore'
 
 const mocks = vi.hoisted(() => ({
-  parse: vi.fn(), find: vi.fn(), list: vi.fn(), insert: vi.fn(), remove: vi.fn(), chapters: vi.fn(),
+  importBook: vi.fn(), list: vi.fn(),
 }))
-vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.parse }))
 vi.mock('@/db', () => ({ getDb: async () => ({}) }))
-vi.mock('@/db/queries/books', () => ({
-  getBookByFilePath: mocks.find, getAllBooks: mocks.list, insertBook: mocks.insert, deleteBook: mocks.remove,
-}))
-vi.mock('@/db/queries/chapters', () => ({ insertChapters: mocks.chapters }))
+vi.mock('@/db/queries/books', () => ({ importBook: mocks.importBook, getAllBooks: mocks.list }))
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -19,20 +15,29 @@ beforeEach(() => {
 })
 afterEach(() => { vi.restoreAllMocks() })
 
-it('重复路径不重新解析，也不清理已有书籍', async () => {
-  mocks.find.mockResolvedValue({ id: 'kept' })
-  expect(await useBookStore().importBook('demo.txt')).toBeNull()
-  expect(mocks.parse).not.toHaveBeenCalled()
-  expect(mocks.remove).not.toHaveBeenCalled()
+it('升级失败显示原因，重新加载成功才显示空书库', async () => {
+  const books = useBookStore()
+  mocks.list.mockRejectedValueOnce('旧书库外键检查失败').mockResolvedValueOnce([])
+  await books.loadBooks()
+  expect(books.loadError).toContain('外键检查失败')
+  expect(books.loading).toBe(false)
+  await books.loadBooks()
+  expect(books.loadError).toBe('')
+  expect(books.books).toEqual([])
 })
 
-it('目录写入失败仅撤销新建的书籍，批量进度仍能完成', async () => {
-  mocks.parse.mockResolvedValue({ format: 'txt', chapters: [{ id: 'first' }] })
-  mocks.chapters.mockRejectedValueOnce(new Error('write failed'))
+it('重复导入错误不改变内存书库', async () => {
+  mocks.importBook.mockRejectedValue(new Error('该文件已在书库中'))
+  const books = useBookStore()
+  expect(await books.importBook('demo.txt')).toBeNull()
+  expect(books.lastImportError).toContain('已在书库')
+  expect(books.books).toHaveLength(0)
+})
+
+it('单本事务失败后仍能完成剩余导入', async () => {
+  mocks.importBook.mockRejectedValueOnce(new Error('write failed')).mockResolvedValueOnce({ filePath: 'ok.txt' })
   const books = useBookStore()
   expect(await books.importBatch(['failed.txt', 'ok.txt'])).toBe(1)
-  expect(mocks.remove).toHaveBeenCalledTimes(1)
-  expect(mocks.remove.mock.calls[0][1]).toBe(mocks.insert.mock.calls[0][1].id)
   expect(books.books.map(book => book.filePath)).toEqual(['ok.txt'])
   expect(books.importProgress).toEqual({ current: 2, total: 2 })
   expect(books.importing).toBe(false)
@@ -43,7 +48,7 @@ it('书架筛选不缩小其他页面能查询到的书库', async () => {
   const books = useBookStore()
   books.setFilter({ status: 'reading' })
   await books.loadBooks()
-  expect(mocks.list.mock.calls[0][1].filter).toBeUndefined()
+  expect(mocks.list.mock.calls[0][1]).toBeUndefined()
   expect(books.filteredBooks).toHaveLength(1)
   books.setFilter({})
   expect(books.filteredBooks).toHaveLength(2)

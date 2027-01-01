@@ -30,7 +30,7 @@ import { useReaderLayout } from '@/composables/useReaderLayout'
 import { READER_BG as BG, READER_FG as FG, READER_FF as FF } from '@/composables/readerTheme'
 
 const readerStore = useReaderStore()
-const safeContent = computed(() => sanitizeBookHtml(readerStore.content))
+const safeContent = computed(() => sanitizeBookHtml(readerStore.content, readerStore.images))
 const iframeRef = ref<HTMLIFrameElement | null>(null)
 const s = computed(() => readerStore.settings)
 const scroller = () => iframeRef.value?.contentDocument?.scrollingElement

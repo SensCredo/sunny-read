@@ -12,3 +12,14 @@ export function onReaderFlip(handler: FlipHandler): () => void {
 export function emitReaderFlip(dir: number): void {
   handlers.forEach(h => h(dir))
 }
+
+const finishers = new Set<() => void>()
+
+export function onFinishReaderFlip(handler: () => void) {
+  finishers.add(handler)
+  return () => finishers.delete(handler)
+}
+
+export function finishReaderFlip() {
+  finishers.forEach(finish => finish())
+}

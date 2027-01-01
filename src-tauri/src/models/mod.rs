@@ -30,5 +30,6 @@ pub struct ChapterContent {
     pub chapter_id: String,
     pub title: String,
     pub content: String,
+    pub images: Vec<String>,
     pub word_count: u32,
 }

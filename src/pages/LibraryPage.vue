@@ -11,7 +11,20 @@
         </div>
       </div>
 
+      <EmptyState
+        v-if="bookStore.loadError"
+        message="书库加载失败"
+        :description="bookStore.loadError"
+      >
+        <n-button
+          type="primary"
+          @click="bookStore.loadBooks()"
+        >
+          重新加载
+        </n-button>
+      </EmptyState>
       <n-data-table
+        v-else
         :columns="columns"
         :data="bookStore.books"
         :row-key="(row: Book) => row.id"
@@ -33,6 +46,7 @@ import { NButton, NTag, NIcon } from 'naive-ui'
 import { TrashOutline, EyeOutline } from '@vicons/ionicons5'
 import type { DataTableColumn } from 'naive-ui'
 import DefaultLayout from '@/layouts/DefaultLayout.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import ImportDialog from '@/components/bookshelf/ImportDialog.vue'
 import { useBookStore } from '@/stores/bookStore'
 import { useDeleteBook } from '@/composables/useDeleteBook'

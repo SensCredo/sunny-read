@@ -1,4 +1,4 @@
-use std::fs;
+use super::limits;
 use std::path::Path;
 use regex::Regex;
 use uuid::Uuid;
@@ -17,7 +17,7 @@ struct ChapterBoundary {
 
 impl TxtParser {
     pub fn parse(file_path: &Path) -> Result<BookMetadata, String> {
-        let bytes = fs::read(file_path).map_err(|e| format!("Cannot read file: {}", e))?;
+        let bytes = limits::file(file_path, limits::TEXT)?;
         let content = detect_and_decode(&bytes)?;
 
         let title = file_path.file_stem()
@@ -26,7 +26,7 @@ impl TxtParser {
             .to_string();
 
         let file_size = bytes.len() as u64;
-        let boundaries = Self::detect_chapters(&content);
+        let boundaries = Self::detect_chapters(&content)?;
         let chapters = Self::build_chapter_infos(&boundaries, content.len());
 
         Ok(BookMetadata {
@@ -56,11 +56,11 @@ impl TxtParser {
     }
 
     pub fn read_full_text(file_path: &Path) -> Result<String, String> {
-        let bytes = fs::read(file_path).map_err(|e| format!("Cannot read file: {}", e))?;
+        let bytes = limits::file(file_path, limits::TEXT)?;
         detect_and_decode(&bytes)
     }
 
-    fn detect_chapters(content: &str) -> Vec<ChapterBoundary> {
+    fn detect_chapters(content: &str) -> Result<Vec<ChapterBoundary>, String> {
         // Chinese + English chapter patterns
         let patterns = [
             // 第X章, 第X节, 第X回, 第X卷
@@ -80,6 +80,7 @@ impl TxtParser {
         for pattern in &patterns {
             if let Ok(re) = Regex::new(pattern) {
                 for mat in re.find_iter(content) {
+                    if all_matches.len() >= limits::CHAPTERS { return Err("TXT 章节数超过 20000 上限".into()); }
                     all_matches.push((mat.start(), mat.as_str()));
                 }
             }
@@ -99,7 +100,7 @@ impl TxtParser {
             });
         }
 
-        boundaries
+        Ok(boundaries)
     }
 
     fn build_chapter_infos(boundaries: &[ChapterBoundary], total_len: usize) -> Vec<ChapterInfo> {
@@ -147,7 +148,7 @@ mod tests {
     #[test]
     fn multibyte_chapters_round_trip_without_dropping_preface_or_short_chapters() {
         let text = "书名\r\n第一章\r\n正文🌞\r\n第二章 夜\n夜色\nChapter 3\nEnd";
-        let boundaries = TxtParser::detect_chapters(text);
+        let boundaries = TxtParser::detect_chapters(text).unwrap();
         let chapters = TxtParser::build_chapter_infos(&boundaries, text.len());
         assert_eq!(chapters.len(), 3);
         assert_eq!(chapters[0].title, "第一章");

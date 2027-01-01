@@ -60,30 +60,45 @@ export const useStatisticsStore = defineStore('statistics', () => {
     }
   }
 
-  // 阅读计时入库：按（书, 日）UPSERT 累加，并同步内存聚合供即时展示
-  async function recordReadingSession(bookId: string, durationSeconds: number, pagesRead = 0): Promise<void> {
-    if (durationSeconds <= 0) return
+  // 计时尾段和在途 tick 串行提交，成功后才出队，失败可在退出时重试。
+  const pending: ReadingStat[] = []
+  let writing = Promise.resolve(true)
+
+  function flushSessions(): Promise<boolean> {
+    writing = writing.then(async () => {
+      while (pending.length) {
+        const stat = pending[0]
+        try {
+          await insertReadingStat(await getDb(), stat)
+        } catch (error) {
+          console.error('Failed to record reading session:', error)
+          return false
+        }
+        pending.shift()
+        const existing = stats.value.find(s => s.bookId === stat.bookId && s.date === stat.date)
+        if (existing) {
+          existing.durationSeconds += stat.durationSeconds
+          existing.pagesRead += stat.pagesRead
+        } else {
+          stats.value.push(stat)
+        }
+      }
+      return true
+    })
+    return writing
+  }
+
+  function recordReadingSession(bookId: string, durationSeconds: number, pagesRead = 0) {
+    if (durationSeconds <= 0) return writing
     const date = localDateString()
     const id = 'daily_' + bookId + '_' + date
-    try {
-      const db = await getDb()
-      await insertReadingStat(db, { id, bookId, date, durationSeconds, pagesRead })
-    } catch (e) {
-      console.error('Failed to record reading session:', e)
-      return
-    }
-    const existing = stats.value.find(s => s.bookId === bookId && s.date === date)
-    if (existing) {
-      existing.durationSeconds += durationSeconds
-      existing.pagesRead += pagesRead
-    } else {
-      stats.value.push({ id, bookId, date, durationSeconds, pagesRead })
-    }
+    pending.push({ id, bookId, date, durationSeconds, pagesRead })
+    return flushSessions()
   }
 
   return {
     stats, loading, totalReadingTime, totalPagesRead,
     readingDays, todaySeconds, averageDailySeconds, readingStreak,
-    loadStats, recordReadingSession,
+    loadStats, recordReadingSession, flushSessions,
   }
 })

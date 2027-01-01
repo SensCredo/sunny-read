@@ -2,7 +2,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useReaderStore } from '@/stores/readerStore'
 import { parseBookmarkPosition } from '@/utils/bookmark'
 import { usePageFlip } from './usePageFlip'
-import { onReaderFlip } from './readerBus'
+import { onReaderFlip, onFinishReaderFlip } from './readerBus'
 import { READER_BG, bookPercentage } from './readerTheme'
 
 // 进度条、书签、重新排版和首次打开均使用 store 中的同一位置。
@@ -89,7 +89,9 @@ export function useReaderLayout(scroller: () => Element | null | undefined) {
   let observer: ResizeObserver | undefined
   let offFlip: (() => void) | undefined
   onMounted(() => {
-    offFlip = onReaderFlip(flipPage)
+    const unsubscribe = onReaderFlip(flipPage)
+    const stopFinishing = onFinishReaderFlip(flush)
+    offFlip = () => { unsubscribe(); stopFinishing() }
     observer = new ResizeObserver(restore)
     if (wrapperRef.value) observer.observe(wrapperRef.value)
     restore()

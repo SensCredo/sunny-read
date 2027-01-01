@@ -1,22 +1,13 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { invoke } from '@tauri-apps/api/core'
 import type { Book, SortOptions, BooksFilter } from '@/types'
 import { getDb } from '@/db'
 import * as bookQueries from '@/db/queries/books'
-import * as chapterQueries from '@/db/queries/chapters'
-
-// Rust returns snake_case, we map to camelCase
-interface RustBookMeta {
-  title: string; author: string; cover_path: string | null; format: string;
-  file_size: number; description: string; publisher: string; isbn: string;
-  language: string; page_count: number;
-  chapters: Array<{ id: string; title: string; level: number; href: string; play_order: number; parent_id: string | null }>;
-}
 
 export const useBookStore = defineStore('book', () => {
   const books = ref<Book[]>([])
   const loading = ref(false)
+  const loadError = ref('')
   const importing = ref(false)
   const importProgress = ref({ current: 0, total: 0 })
   const currentFilter = ref<BooksFilter>({})
@@ -59,51 +50,20 @@ export const useBookStore = defineStore('book', () => {
 
   async function loadBooks(): Promise<void> {
     loading.value = true
+    loadError.value = ''
     try {
       const db = await getDb()
       // 书库、笔记、统计共用完整集合，筛选只作用于 filteredBooks。
-      books.value = await bookQueries.getAllBooks(db, { sort: currentSort.value })
-    } catch (e) { console.error('Failed to load books:', e) }
-    finally { loading.value = false }
+      books.value = await bookQueries.getAllBooks(db)
+    } catch (e) {
+      loadError.value = String(e) || '无法连接本地数据库'
+    } finally { loading.value = false }
   }
 
   async function importBook(filePath: string): Promise<Book | null> {
     try {
       const db = await getDb()
-      if (await bookQueries.getBookByFilePath(db, filePath)) throw new Error('该文件已在书库中')
-      const meta = await invoke<RustBookMeta>('parse_book', { filePath })
-      if (!meta.chapters?.length) throw new Error('没有找到可阅读的章节')
-      const bookId = crypto.randomUUID()
-
-      const book: Book = {
-        id: bookId, title: meta.title, author: meta.author,
-        coverPath: null, filePath, format: meta.format as Book['format'],
-        fileSize: meta.file_size, importDate: new Date().toISOString(),
-        lastRead: null, progress: 0, rating: 0, status: 'unread',
-        description: meta.description, publisher: meta.publisher,
-        isbn: meta.isbn, language: meta.language, pageCount: meta.page_count,
-        currentChapterIndex: 0, currentCfi: null,
-      }
-
-      // Extract cover as base64 for EPUB/AZW3 files
-      if (meta.format === 'epub' || meta.format === 'azw3') {
-        try {
-          const coverDataUrl = await invoke<string>('extract_cover', { filePath })
-          if (coverDataUrl) {
-            book.coverPath = coverDataUrl
-          }
-        } catch { /* best-effort */ }
-      }
-
-      await bookQueries.insertBook(db, book)
-      try {
-        await chapterQueries.insertChapters(db, bookId, meta.chapters)
-      } catch (error) {
-        // 仅清理本次新建的记录，不能误删同路径的已有书籍。
-        await bookQueries.deleteBook(db, bookId)
-        throw error
-      }
-
+      const book = await bookQueries.importBook(db, filePath)
       books.value.unshift(book)
       return book
     } catch (e) {
@@ -140,5 +100,5 @@ export const useBookStore = defineStore('book', () => {
   function setFilter(filter: BooksFilter): void { currentFilter.value = filter }
   function setSearchQuery(query: string): void { searchQuery.value = query }
 
-  return { books, loading, importing, importProgress, lastImportError, currentFilter, currentSort, searchQuery, filteredBooks, recentBooks, getBookById, loadBooks, importBook, importBatch, deleteBook, updateBookMeta, setSort, setFilter, setSearchQuery }
+  return { books, loading, loadError, importing, importProgress, lastImportError, currentFilter, currentSort, searchQuery, filteredBooks, recentBooks, getBookById, loadBooks, importBook, importBatch, deleteBook, updateBookMeta, setSort, setFilter, setSearchQuery }
 })

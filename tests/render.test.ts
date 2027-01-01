@@ -9,12 +9,16 @@ it('保留正文、注音和内嵌图片，移除文档样式、脚本和外部�
   const html = sanitizeBookHtml(
     '<style>p{color:red}</style><h1>标题</h1><ruby>字<rt>zi</rt></ruby>' +
     '<p style="color: red" onclick="test()">段落</p><script>test()</script>' +
-    '<iframe></iframe><img src="https://example.org/a.png"><img src="data:image/png;base64,AAAA">',
+    '<iframe></iframe><img src="https://example.org/a.png"><img src="sunny-image-0">' +
+    '<img src="sunny-image-0"><img src="data:image/png;base64,UNVALIDATED">',
+    ['data:image/png;base64,AAAA'],
   )
   expect(html).toContain('<h1>标题</h1>')
   expect(html).toContain('<rt>zi</rt>')
   expect(html).toContain('<p>段落</p>')
   expect(html).toContain('data:image/png;base64,AAAA')
+  expect(html.match(/data:image/g)).toHaveLength(1)
+  expect(html).not.toContain('UNVALIDATED')
   expect(html).not.toMatch(/script|style|onclick|iframe|example.org/)
 })
 

@@ -3,8 +3,8 @@ use std::fs;
 use std::path::Path;
 use std::sync::OnceLock;
 
-use base64::{Engine, engine::general_purpose::STANDARD as B64};
-use regex::{Captures, Regex};
+use super::limits;
+use regex::Regex;
 use uuid::Uuid;
 
 use crate::models::{BookMetadata, ChapterInfo};
@@ -45,6 +45,9 @@ impl PdbFile {
             } else {
                 data.len()
             };
+            if offset < 78 + rec_count * 8 || offset > end || end > data.len() {
+                return Err("AZW3 记录范围损坏".into());
+            }
             records.push((offset, end));
             p += 8;
         }
@@ -56,7 +59,7 @@ impl PdbFile {
             .records
             .get(idx)
             .ok_or_else(|| format!("Record {} out of range", idx))?;
-        if *offset >= data.len() {
+        if *offset >= data.len() || offset > end {
             return Err(format!("Record {} offset out of file", idx));
         }
         Ok(&data[*offset..(*end).min(data.len())])
@@ -125,11 +128,12 @@ fn exth_string(exth: &[ExthRecord], rtype: u32) -> String {
 // ---------------------------------------------------------------------------
 
 fn palmdoc_decompress(records: &[&[u8]], expected_len: usize, rec_size: usize) -> Vec<u8> {
-    let mut out: Vec<u8> = Vec::with_capacity(expected_len);
+    let mut out: Vec<u8> = Vec::with_capacity(expected_len.min(limits::TEXT));
     for rec in records {
-        let mut o: Vec<u8> = Vec::with_capacity(rec.len() * 2);
+        if out.len() >= expected_len { break; }
+        let mut o: Vec<u8> = Vec::with_capacity(rec_size);
         let mut p = 0usize;
-        while p < rec.len() {
+        while p < rec.len() && o.len() < rec_size {
             let b = rec[p];
             p += 1;
             if b == 0 {
@@ -156,7 +160,7 @@ fn palmdoc_decompress(records: &[&[u8]], expected_len: usize, rec_size: usize) -
                 copy_backref(&mut o, m, n);
             }
         }
-        o.truncate(rec_size);
+        o.truncate(rec_size.min(expected_len - out.len()));
         out.extend_from_slice(&o);
     }
     // drop trailing padding/artifacts beyond the declared text length
@@ -227,7 +231,7 @@ fn find_tag_end(text: &str, from: usize) -> Option<usize> {
 
 /// Extract an attribute value like `title="..."` (case-insensitive) from a tag string.
 fn extract_attr(tag: &str, name: &str) -> String {
-    let lower = tag.to_lowercase();
+    let lower = tag.to_ascii_lowercase();
     for quote in ['"', '\''] {
         let needle = format!("{}=\"", name);
         let needle = needle.replacen('"', &quote.to_string(), 1);
@@ -268,7 +272,7 @@ struct Azw3Book {
 
 impl Azw3Book {
     fn load(file_path: &Path) -> Result<Azw3Book, String> {
-        let data = fs::read(file_path).map_err(|e| format!("Cannot read file: {}", e))?;
+        let data = limits::file(file_path, limits::FILE)?;
         let pdb = PdbFile::parse(&data)?;
         let record0 = pdb.record(&data, 0)?;
 
@@ -280,6 +284,13 @@ impl Azw3Book {
         let text_len = u32::from_be_bytes([record0[4], record0[5], record0[6], record0[7]]) as usize;
         let rec_count = u16::from_be_bytes([record0[8], record0[9]]) as usize;
         let rec_size = u16::from_be_bytes([record0[10], record0[11]]) as usize;
+
+        if text_len > limits::TEXT || record0.len() > limits::ENTRY {
+            return Err("AZW3 文本超过 64 MiB 或头部超过 16 MiB 上限".into());
+        }
+        if rec_count >= pdb.records.len() || (compression == 2 && rec_size == 0) {
+            return Err("AZW3 正文记录损坏".into());
+        }
 
         // MOBI header
         let mobi = record0.windows(4).position(|w| w == b"MOBI").unwrap_or(0);
@@ -304,14 +315,12 @@ impl Azw3Book {
 
         let mut text_records: Vec<&[u8]> = Vec::new();
         for i in 1..=rec_count {
-            if let Ok(rec) = pdb.record(&data, i) {
-                text_records.push(rec);
-            }
+            text_records.push(pdb.record(&data,i)?);
         }
         let raw = if compression == 1 {
             let mut v = Vec::with_capacity(text_len);
             for r in &text_records {
-                v.extend_from_slice(r);
+                v.extend_from_slice(&r[..r.len().min(text_len - v.len())]);
             }
             v.truncate(text_len);
             v
@@ -325,6 +334,7 @@ impl Azw3Book {
             String::from_utf8_lossy(&raw).into_owned()
         };
 
+        if text.len() > limits::TEXT { return Err("AZW3 解码后文本超过 64 MiB 上限".into()); }
         let exth = find_exth(record0);
 
         Ok(Azw3Book {
@@ -339,19 +349,20 @@ impl Azw3Book {
     /// Find image records after the text section and map `<img src>` names to
     /// them in order of first appearance (calibre stores resources in document
     /// order). Best-effort: an out-of-range name simply stays un-embedded.
-    fn collect_images(&mut self, file_path: &Path) {
-        let data = match fs::read(file_path) {
-            Ok(d) => d,
-            Err(_) => return,
-        };
-        let Ok(pdb) = PdbFile::parse(&data) else { return };
-
+    fn collect_images(&mut self, file_path: &Path) -> Result<(),String> {
+        let data = limits::file(file_path, limits::FILE)?;
+        let pdb = PdbFile::parse(&data)?;
+        let mut total = 0usize;
         let mut image_records: Vec<Vec<u8>> = Vec::new();
         let start = if self.first_resource > 0 { self.first_resource } else { 1 };
-        let end = pdb.records.len().min(start + 8192);
+        let end = pdb.records.len().min(start.saturating_add(8192));
         for i in start..end {
             if let Ok(rec) = pdb.record(&data, i) {
                 if is_image_magic(rec) {
+                    total += rec.len();
+                    if rec.len() > limits::IMAGE || total > 64 * limits::MIB {
+                        return Err("AZW3 单张图片超过 8 MiB 或图片总量超过 64 MiB 上限".into());
+                    }
                     image_records.push(rec.to_vec());
                 }
             }
@@ -370,36 +381,12 @@ impl Azw3Book {
             match match_tag_name(&self.text, i, "img") {
                 Some((_, after)) => {
                     // find src= attribute (case-insensitive) within this tag
-                    let mut j = after;
-                    let tag_end = find_tag_end(&self.text, j).unwrap_or(bytes.len());
-                    let found = loop {
-                        let seg = &self.text[j.min(tag_end)..tag_end];
-                        let lower = seg.to_lowercase();
-                        match lower.find("src=") {
-                            Some(rel) => {
-                                let src_pos = j + rel + 4;
-                                let quote = bytes.get(src_pos).copied().unwrap_or(0);
-                                if quote == b'"' || quote == b'\'' {
-                                    break Some((src_pos, quote));
-                                }
-                                j = src_pos + 1;
-                            }
-                            None => break None,
-                        }
-                    };
-                    if let Some((src_pos, quote)) = found {
-                        let rest = &self.text[src_pos + 1..tag_end];
-                        if let Some(end_rel) = rest.find(quote as char) {
-                            let val = rest[..end_rel].to_string();
-                            if !val.starts_with("data:")
-                                && !val.starts_with("http")
-                                && !val.starts_with("kindle:flow:")
-                                && !val.is_empty()
-                                && seen.insert(val.clone())
-                            {
-                                names.push(val);
-                            }
-                        }
+                    let tag_end = find_tag_end(&self.text, after).unwrap_or(bytes.len());
+                    let val = extract_attr(&self.text[after..tag_end], "src");
+                    if !val.starts_with("data:") && !val.starts_with("http")
+                        && !val.starts_with("kindle:flow:") && !val.is_empty() && seen.insert(val.clone()) {
+                        if names.len() >= 8192 { return Err("AZW3 图片数量超过上限".into()); }
+                        names.push(val);
                     }
                     i = tag_end.min(bytes.len()).max(i + 1);
                 }
@@ -408,13 +395,8 @@ impl Azw3Book {
         }
 
         self.image_names = names;
-        let mut records: HashMap<String, Vec<u8>> = HashMap::new();
-        for (idx, name) in self.image_names.iter().enumerate() {
-            if let Some(img) = image_records.get(idx) {
-                records.insert(name.clone(), img.clone());
-            }
-        }
-        self.image_records = self.image_names.iter().map(|n| records.get(n).cloned().unwrap_or_default()).collect();
+        self.image_records = image_records;
+        Ok(())
     }
 
     /// image_name -> bytes lookup
@@ -428,7 +410,7 @@ impl Azw3Book {
     }
 
     /// Build the chapter list from h1/h2/h3 headings in the rawml.
-    fn build_chapters(&self) -> Vec<ChapterInfo> {
+    fn build_chapters(&self) -> Result<Vec<ChapterInfo>,String> {
         let text = &self.text;
         let bytes = text.as_bytes();
         let mut heads: Vec<(usize, u32, String)> = Vec::new();
@@ -486,19 +468,20 @@ impl Azw3Book {
                     after_head = sub_end;
                 }
             }
+            if heads.len() >= limits::CHAPTERS { return Err("AZW3 章节数量超过上限".into()); }
             heads.push((i, level, title));
             i = after_head.max(i + 1);
         }
 
         if heads.is_empty() {
-            return vec![ChapterInfo {
+            return Ok(vec![ChapterInfo {
                 id: Uuid::new_v4().to_string(),
                 title: "正文".to_string(),
                 level: 0,
                 href: format!("range:0:{}", text.len()),
                 play_order: 1,
                 parent_id: None,
-            }];
+            }]);
         }
 
         let mut chapters = Vec::new();
@@ -520,12 +503,12 @@ impl Azw3Book {
                 parent_id,
             });
         }
-        chapters
+        Ok(chapters)
     }
 
     /// Sanitize a chapter fragment for rendering: strip document wrappers and
     /// embed images as base64 data URLs.
-    fn render_chapter(&self, raw: &str) -> String {
+    fn render_chapter(&self, raw: &str, images: Option<&mut limits::Images>) -> Result<String,String> {
         let html = strip_pattern(raw, r"(?is)<\?xml.*?\?>");
         let html = strip_pattern(&html, r"(?is)<head[^>]*>.*?</head>");
         let html = strip_pattern(&html, r"(?i)<html[^>]*>");
@@ -536,12 +519,11 @@ impl Azw3Book {
         let html = strip_pattern(&html, r"(?i)<link\b[^>]*>");
         let html = strip_pattern(&html, r"(?i)<meta\b[^>]*>");
         let html = strip_pattern(&html, r#"(?i)\s+aid=".*?""#);
-        let html = replace_srcs(&html, |name| {
-            self.image(name).map(|bytes| {
-                format!("data:{};base64,{}", mime_type(name), B64.encode(bytes))
-            })
-        });
-        html.trim().to_string()
+        if let Some(images) = images {
+            images.rewrite(html.trim(), |name| Ok(self.image(name).map(<[u8]>::to_vec)))
+        } else {
+            Ok(html.trim().to_owned())
+        }
     }
 }
 
@@ -558,28 +540,12 @@ fn strip_pattern(text: &str, pattern: &str) -> String {
     re.replace_all(text, "").to_string()
 }
 
-fn replace_srcs(html: &str, mut f: impl FnMut(&str) -> Option<String>) -> String {
-    // NOTE: the regex crate has no backreferences, so the closing quote is not
-    // consumed; the replacement emits the quote it captured and the original
-    // closing quote stays in place.
-    static RE: OnceLock<Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| Regex::new(r#"(?i)src\s*=\s*(["'])([^"']*)"#).unwrap());
-    re.replace_all(html, |caps: &Captures| {
-        let name = &caps[2];
-        match f(name) {
-            Some(data_url) => format!("src={}{}", &caps[1], data_url),
-            None => caps[0].to_string(),
-        }
-    })
-    .to_string()
-}
-
 /// Extract (inner_text, index_after_closing_tag) for `<h{level}>...</h{level}>`.
 fn extract_inner(text: &str, from: usize, level: u32) -> (String, usize) {
     let bytes = text.as_bytes();
     let digit = (level as u8) + b'0'; // '1'..'6'
     let mut i = from;
-    while i + 4 < bytes.len() {
+    while i + 4 < bytes.len() && i - from <= 2000 {
         if bytes[i] == b'<'
             && bytes[i + 1] == b'/'
             && bytes[i + 2].to_ascii_lowercase() == b'h'
@@ -595,6 +561,7 @@ fn extract_inner(text: &str, from: usize, level: u32) -> (String, usize) {
         }
         i += 1;
     }
+    if i - from > 2000 { return (String::new(), from); }
     (text[from..].to_string(), text.len())
 }
 
@@ -641,52 +608,19 @@ fn is_image_magic(rec: &[u8]) -> bool {
         || (rec.starts_with(b"RIFF") && rec.len() > 12 && &rec[8..12] == b"WEBP")
 }
 
-fn mime_type(name: &str) -> String {
-    // kindle:embed:0005?mime=image/jpeg carries its own mime
-    if let Some(pos) = name.find("mime=") {
-        let mime = &name[pos + 5..];
-        let mime: String = mime.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '/' || *c == '+').collect();
-        if !mime.is_empty() {
-            return mime;
-        }
-    }
-    let lower = name.to_lowercase();
-    if lower.contains(".png") {
-        "image/png".to_string()
-    } else if lower.contains(".gif") {
-        "image/gif".to_string()
-    } else if lower.contains(".webp") {
-        "image/webp".to_string()
-    } else if lower.contains(".svg") {
-        "image/svg+xml".to_string()
-    } else {
-        "image/jpeg".to_string()
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
 
 impl Azw3Parser {
     pub fn parse(file_path: &Path) -> Result<BookMetadata, String> {
-        let mut book = Azw3Book::load(file_path)?;
-        book.collect_images(file_path);
-
+        let book = Azw3Book::load(file_path)?;
         let file_size = fs::metadata(file_path).map(|m| m.len()).unwrap_or(0);
-        let chapters = book.build_chapters();
-
-        let cover_name = exth_string(&book.exth, 128);
-        let cover_path = if !cover_name.is_empty() && book.image(&cover_name).is_some() {
-            Some(cover_name)
-        } else {
-            None
-        };
-
+        let chapters = book.build_chapters()?;
         Ok(BookMetadata {
             title: exth_string(&book.exth, 503),
             author: exth_string(&book.exth, 100),
-            cover_path,
+            cover_path: None,
             format: "azw3".to_string(),
             file_size,
             description: exth_string(&book.exth, 103),
@@ -698,7 +632,7 @@ impl Azw3Parser {
         })
     }
 
-    pub fn read_chapter(file_path: &Path, href: &str) -> Result<String, String> {
+    pub fn read_chapter(file_path: &Path, href: &str, images: Option<&mut limits::Images>) -> Result<String, String> {
         let parts: Vec<&str> = href.split(':').collect();
         if parts.len() != 3 || parts[0] != "range" {
             return Err(format!("Invalid AZW3 chapter href: {}", href));
@@ -712,27 +646,28 @@ impl Azw3Parser {
         let start = book.text.floor_char_boundary(start.min(book.text.len()));
         let end = book.text.floor_char_boundary(end.min(book.text.len()).max(start));
         // only bother mapping image resources if this fragment contains images
-        if book.text[start..end].to_lowercase().contains("src=") {
-            book.collect_images(file_path);
+        if end-start > limits::ENTRY { return Err("AZW3 单章超过 16 MiB 上限".into()); }
+        if images.is_some() && book.text[start..end].to_ascii_lowercase().contains("src=") {
+            book.collect_images(file_path)?;
         }
         let slice = &book.text[start..end];
-        Ok(book.render_chapter(slice))
+        book.render_chapter(slice,images)
     }
 
     pub fn extract_cover(file_path: &Path) -> Result<String, String> {
         let mut book = Azw3Book::load(file_path)?;
-        book.collect_images(file_path);
+        book.collect_images(file_path)?;
 
         let cover_name = exth_string(&book.exth, 128);
         if !cover_name.is_empty() {
             if let Some(bytes) = book.image(&cover_name) {
-                return Ok(format!("data:{};base64,{}", mime_type(&cover_name), B64.encode(bytes)));
+                return limits::cover(bytes);
             }
         }
         // Fallback: first image record (covers are usually stored first)
         if let Some(name) = book.image_names.first() {
             if let Some(bytes) = book.image(name) {
-                return Ok(format!("data:{};base64,{}", mime_type(name), B64.encode(bytes)));
+                return limits::cover(bytes);
             }
         }
         Ok(String::new())
@@ -747,6 +682,22 @@ impl Azw3Parser {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn rejects_bad_record_order_and_excessive_declared_length() {
+        let mut bytes = vec![0u8; 128];
+        bytes[76..78].copy_from_slice(&2u16.to_be_bytes());
+        bytes[78..82].copy_from_slice(&110u32.to_be_bytes());
+        bytes[86..90].copy_from_slice(&100u32.to_be_bytes());
+        assert!(PdbFile::parse(&bytes).is_err());
+        bytes[76..78].copy_from_slice(&1u16.to_be_bytes());
+        bytes[114..118].copy_from_slice(&u32::MAX.to_be_bytes());
+        let path = std::env::temp_dir().join(format!("{}.azw3", Uuid::new_v4()));
+        fs::write(&path,bytes).unwrap();
+        assert!(Azw3Parser::parse(&path).unwrap_err().contains("64 MiB"));
+        fs::remove_file(path).unwrap();
+        assert_eq!(palmdoc_decompress(&[&[65u8;1000]], 8, 64).len(),8);
+    }
 
     fn test_file() -> PathBuf {
         std::env::var("AZW3_TEST_FILE")
@@ -824,7 +775,7 @@ mod tests {
             image_records: Vec::new(),
             first_resource: 0,
         };
-        let ch = book.build_chapters();
+        let ch = book.build_chapters().unwrap();
         assert_eq!(ch.len(), 4);
         assert_eq!(ch[0].title, "第一册 & 序");
         assert_eq!(ch[1].title, "第一章 惊蛰");
@@ -870,7 +821,7 @@ mod tests {
         }
         let meta = Azw3Parser::parse(&path).unwrap();
         let ch = &meta.chapters[10];
-        let content = Azw3Parser::read_chapter(&path, &ch.href).unwrap();
+        let content = Azw3Parser::read_chapter(&path, &ch.href, Some(&mut limits::Images::default())).unwrap();
         assert!(!content.is_empty());
         assert!(content.len() > 200);
         assert!(!content.contains("<?xml"), "xml decl must be stripped");
@@ -880,7 +831,7 @@ mod tests {
             "chapter[10] '{}' -> {} chars, sample: {:?}",
             ch.title,
             content.len(),
-            &content[..content.len().min(150)]
+            &content[..content.floor_char_boundary(content.len().min(150))]
         );
     }
 

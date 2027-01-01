@@ -127,6 +127,7 @@ export interface AppSettings {
 }
 
 export interface ChapterContent {
+  images: string[]
   chapterId: string
   title: string
   content: string

@@ -47,10 +47,25 @@
 
 ## 🛠️ 技术栈
 
-- **前端**：Vue 3 + TypeScript + Vite + Pinia + Vue Router + Naive UI + Vue I18n + epub.js
-- **后端**：Rust + Tauri 2
-- **插件**：tauri-plugin-sql（SQLite）、dialog、fs、shell、store、window-state、opener
+- 前端使用 Vue 3、TypeScript、Vite、Pinia、Vue Router、Naive UI、Vue I18n 和 DOMPurify
+- 后端使用 Rust、Tauri 2 和 SQLx（SQLite），插件包括 dialog、fs 和 window-state
 - **解析器**：Rust 实现的 EPUB / AZW3 / TXT 原生解析（zip、quick-xml、chardetng 自动编码检测）
+
+## 本地数据与阅读限制
+
+书库保存在应用配置目录的 `sunny-read.db`。升级前建议退出应用，备份整个配置目录并另存原书。导出阅读设置只包含偏好。旧版升级若提示存在 `books_new` 或外键异常，请先保留数据库副本，检查旧数据后重试，避免手工删表。
+
+导入通过文件选择器或拖放授权。重启后按书库登记路径读取原文件，移动原书可能影响续读。正常关窗会等待进度和计时写入，写入失败时可以重试或继续阅读。强制终止进程仍可能丢失最近一次尚未保存的变更。
+
+默认资源上限见 [limits.rs](src-tauri/src/parsers/limits.rs)。超限时会停止当前导入或章节读取，部分大型图册或未分章长文可能需要拆分。
+
+| 资源 | 上限 |
+| --- | --- |
+| 原文件与正文 | 单文件 256 MiB，TXT 文件、解码后 TXT 和 AZW3 正文各 64 MiB |
+| EPUB | 30,000 个条目，声明解压总量 512 MiB，单条目 16 MiB |
+| 章节 | 20,000 章，单章渲染 16 MiB，纯文本换行符或 HTML 的 `<` 最多 100,000 个 |
+| 图片 | 支持 JPEG、PNG、GIF、WebP，单图 8 MiB，最长边 8,192 像素，最多 2,000 万像素 |
+| 图片累计 | 单章 128 张、24 MiB、4,800 万像素，AZW3 图片记录合计 64 MiB |
 
 ## 🚀 快速开始
 
@@ -95,7 +110,7 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml  # 后端测试
 ├── src/                     # Vue 前端源码
 │   ├── components/          # 组件（书架 / 阅读器 / 书签 / 笔记 / 统计等）
 │   ├── composables/         # 组合式函数（快捷键、翻页、计时、主题等）
-│   ├── db/                  # SQLite 数据访问层与迁移
+│   ├── db/                  # 书库命令调用与字段映射
 │   ├── i18n/                # 国际化文案（zh-CN / en）
 │   ├── layouts/             # 页面布局
 │   ├── pages/               # 页面（书架 / 阅读 / 书签 / 笔记 / 统计 / 设置）
@@ -106,6 +121,7 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml  # 后端测试
 ├── src-tauri/               # Rust 后端
 │   └── src/
 │       ├── commands/        # Tauri 命令（解析书籍、章节、搜索、封面）
+│       ├── db/              # SQLite 迁移、事务和参数化查询
 │       ├── parsers/         # EPUB / AZW3 / TXT 解析器
 │       └── models/          # 数据模型
 └── tauri.conf.json          # Tauri 应用配置

@@ -1,7 +1,7 @@
 import DOMPurify from 'dompurify'
 
 // 两种渲染模式都只接受排版标签和内嵌图片，避免书籍脚本、样式和链接影响宿主页面。
-export function sanitizeBookHtml(html: string): string {
+export function sanitizeBookHtml(html: string, images: readonly string[] = []): string {
   const body = DOMPurify.sanitize(html, {
     RETURN_DOM: true,
     ALLOWED_TAGS: [
@@ -17,8 +17,15 @@ export function sanitizeBookHtml(html: string): string {
     ALLOW_ARIA_ATTR: false,
   })
   if (!body) return ''
+  const used = new Set<number>()
   for (const node of body.querySelectorAll('[src]')) {
-    if (node.tagName !== 'IMG' || !/^data:image\/(?:png|jpe?g|gif|webp|avif|svg\+xml);base64,/i.test(node.getAttribute('src') ?? '')) {
+    const match = /^sunny-image-(\d+)$/.exec(node.getAttribute('src') ?? '')
+    const index = match ? Number(match[1]) : -1
+    const url = images[index]
+    if (node.tagName === 'IMG' && url && !used.has(index) && /^data:image\/(?:png|jpeg|gif|webp);base64,/.test(url)) {
+      node.setAttribute('src', url)
+      used.add(index)
+    } else {
       node.removeAttribute('src')
     }
   }

@@ -5,7 +5,9 @@ import type { Book, TocEntry, ReadingPosition, ChapterContent } from '@/types'
 import { getDb } from '@/db'
 import { bookPercentage } from '@/composables/readerTheme'
 import { parseBookmarkPosition } from '@/utils/bookmark'
-import { getBookById, updateBook } from '@/db/queries/books'
+import { useStatisticsStore } from './statisticsStore'
+import { finishReaderFlip } from '@/composables/readerBus'
+import { getBookById } from '@/db/queries/books'
 import * as chapterQueries from '@/db/queries/chapters'
 import * as readingQueries from '@/db/queries/reading'
 import { useSettingsStore } from './settingsStore'
@@ -19,6 +21,9 @@ export const useReaderStore = defineStore('reader', () => {
   const { settings } = storeToRefs(preferences)
   const { updateSettings } = preferences
   const content = ref('')
+  const images = ref<string[]>([])
+  const statistics = useStatisticsStore()
+  const closing = ref(false)
   const isLoading = ref(false)
   const isReaderOpen = ref(false)
   const sidebarOpen = ref(false)
@@ -47,6 +52,7 @@ export const useReaderStore = defineStore('reader', () => {
   // target：外部跳转目标（如书签），优先于上次阅读进度恢复
   async function openBook(bookId: string, target?: { chapterId: string | null; frac: number | null }): Promise<void> {
     const request = ++requestId
+    saveError.value = ''
     isReaderOpen.value = true
     isLoading.value = true
     loadError.value = ''
@@ -73,25 +79,35 @@ export const useReaderStore = defineStore('reader', () => {
     }
   }
 
-  async function closeBook(): Promise<void> {
+  async function closeBook(): Promise<boolean> {
+    if (closing.value) return false
+    finishReaderFlip()
+    closing.value = true
     ++requestId
+    // 同步触发计时器 pause，尾段加入队列后再等待两种写入。
     isReaderOpen.value = false
-    const saved = flushProgress()
     isLoading.value = false
+    const [, statsSaved] = await Promise.all([flushProgress(), statistics.flushSessions()])
+    closing.value = false
+    if (!statsSaved || saveError.value) {
+      isReaderOpen.value = true
+      return false
+    }
     loadError.value = ''
     currentBook.value = null
     toc.value = []
     currentChapter.value = null
     content.value = ''
+    images.value = []
     sidebarOpen.value = false
     position.value = { bookId: '', chapterId: null, cfi: null, characterOffset: 0, percentage: 0 }
-    await saved
+    return true
   }
 
   // 章节、正文和位置只在同一次请求成功后一起更新。
   async function loadChapterContent(chapter: TocEntry, frac?: number): Promise<void> {
     const book = currentBook.value
-    if (!book || book.id !== chapter.bookId) return
+    if (closing.value || !book || book.id !== chapter.bookId) return
     const request = ++requestId
     isLoading.value = true
     loadError.value = ''
@@ -100,6 +116,7 @@ export const useReaderStore = defineStore('reader', () => {
       if (request !== requestId) return
       currentChapter.value = chapter
       content.value = result.content
+      images.value = result.images ?? []
       const restore = frac == null && position.value.chapterId === chapter.id
       const ratio = frac ?? (restore ? parseBookmarkPosition(position.value.cfi) : null)
       position.value = {
@@ -128,7 +145,7 @@ export const useReaderStore = defineStore('reader', () => {
   }
 
   function setPosition(pos: Partial<ReadingPosition>) {
-    if (!currentChapter.value || isLoading.value) return
+    if (closing.value || !currentChapter.value || isLoading.value) return
     position.value = { ...position.value, ...pos }
     scheduleProgressSave()
   }
@@ -176,13 +193,8 @@ export const useReaderStore = defineStore('reader', () => {
     // 离开页面时先捕获快照，串行写入，避免迟到的保存覆盖新位置。
     const snapshot = { ...position.value }
     const index = currentChapterIndex.value
-    const lastRead = new Date().toISOString()
     pendingSave = pendingSave.then(async () => {
-      const db = await getDb()
-      await readingQueries.saveProgress(db, snapshot)
-      await updateBook(db, snapshot.bookId, {
-        progress: snapshot.percentage, lastRead, currentChapterIndex: index, currentCfi: snapshot.cfi,
-      })
+      await readingQueries.saveProgress(snapshot, index)
       saveError.value = ''
     }).catch(e => {
       saveError.value = '阅读进度保存失败，请检查数据库和磁盘空间'
@@ -192,7 +204,7 @@ export const useReaderStore = defineStore('reader', () => {
   }
 
   return {
-    currentBook, toc, currentChapter, position, settings, content, isLoading, isReaderOpen,
+    currentBook, toc, currentChapter, position, settings, content, images, closing, isLoading, isReaderOpen,
     sidebarOpen, sidebarTab, loadError, saveError, seekTick, currentChapterIndex, hasNextChapter,
     hasPrevChapter, flatToc, openBook, closeBook, loadChapterContent, navigateNext, navigatePrev,
     setPosition, seekToRatio, goToBookmark, updateSettings, toggleSidebar, flushProgress,

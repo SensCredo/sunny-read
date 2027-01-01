@@ -1,12 +1,15 @@
 <template>
-  <ReaderLayout>
+  <ReaderLayout :inert="readerStore.closing">
     <ReaderContainer />
   </ReaderLayout>
 </template>
 
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
+import { useDialog, useMessage } from 'naive-ui'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { isTauri } from '@tauri-apps/api/core'
 import { useReaderStore } from '@/stores/readerStore'
 import { useBookStore } from '@/stores/bookStore'
 import { useBookmarkStore } from '@/stores/bookmarkStore'
@@ -18,8 +21,54 @@ const router = useRouter()
 const readerStore = useReaderStore()
 const bookStore = useBookStore()
 const bookmarkStore = useBookmarkStore()
+const dialog = useDialog()
+const message = useMessage()
+
+function retrySave(): Promise<boolean> {
+  return new Promise(resolve => {
+    dialog.warning({
+      title: '阅读记录尚未保存',
+      content: '请检查磁盘空间或数据库是否可写。重试会再次保存进度和未写入的阅读时长。',
+      positiveText: '重试',
+      negativeText: '继续阅读',
+      maskClosable: false, closable: false, closeOnEsc: false,
+      onPositiveClick: () => resolve(true),
+      onNegativeClick: () => resolve(false),
+    })
+  })
+}
+
+let leaving = false
+async function tryLeave() {
+  if (leaving) return false
+  leaving = true
+  try {
+    while (!await readerStore.closeBook()) {
+      if (!await retrySave()) return false
+    }
+    return true
+  } finally { leaving = false }
+}
+
+let disposed = false
+let unlisten: (() => void) | undefined
+onUnmounted(() => {
+  disposed = true
+  unlisten?.()
+})
 
 onMounted(async () => {
+  if (isTauri()) {
+    try {
+      unlisten = await getCurrentWindow().onCloseRequested(async event => {
+        // Tauri 会等待此回调完成后再销毁窗口。
+        if (!await tryLeave()) event.preventDefault()
+      })
+    } catch (error) {
+      message.error('无法监听关窗操作，请先返回书架再退出。' + String(error))
+    }
+    if (disposed) { unlisten?.(); return }
+  }
   const bookId = route.params.bookId as string
   if (!bookId) { router.push('/'); return }
   // 支持从书签页等外部入口直达章节内位置（?chapter=<id>&frac=<0~1>）
@@ -33,8 +82,5 @@ onMounted(async () => {
   }
 })
 
-// Use beforeRouteLeave to properly await progress save before navigation
-onBeforeRouteLeave(async () => {
-  await readerStore.closeBook()
-})
+onBeforeRouteLeave(tryLeave)
 </script>

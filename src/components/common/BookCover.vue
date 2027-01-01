@@ -1,7 +1,7 @@
 <template>
   <div class="book-cover" :class="sizeClass">
     <img
-      v-if="book.coverPath"
+      v-if="book.coverPath && !imgError"
       :src="book.coverPath"
       :alt="book.title"
       class="cover-image"

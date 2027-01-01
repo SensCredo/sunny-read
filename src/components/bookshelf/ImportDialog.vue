@@ -104,18 +104,18 @@ async function openFileDialog(): Promise<void> {
 
 async function openFolderDialog(): Promise<void> {
   try {
-    const selected = await open({ directory: true, multiple: false })
+    const selected = await open({ directory: true, recursive: true, multiple: false })
     if (selected) {
       const folderPath = typeof selected === 'string' ? selected : (selected as { path: string }).path
       importing.value = true
       lastError.value = ''
       const { invoke } = await import('@tauri-apps/api/core')
-      const metadataList = await invoke<Array<{ file_path: string; format: string }>>('parse_folder', { folderPath })
+      const metadataList = await invoke<string[]>('parse_folder', { folderPath })
       if (!metadataList?.length) {
         lastError.value = '该目录中没有可导入的电子书'
         return
       }
-      const count = await bookStore.importBatch(metadataList.map(item => item.file_path))
+      const count = await bookStore.importBatch(metadataList)
       if (count < metadataList.length) {
         lastError.value = `成功导入 ${count} 本，未导入 ${metadataList.length - count} 本。最后一条错误：${bookStore.lastImportError}`
         return

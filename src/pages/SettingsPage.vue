@@ -99,7 +99,8 @@
 </template>
 
 <script setup lang="ts">
-import { useDialog } from 'naive-ui'
+import { useDialog, useMessage } from 'naive-ui'
+import { invoke } from '@tauri-apps/api/core'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DefaultLayout from '@/layouts/DefaultLayout.vue'
@@ -162,17 +163,14 @@ const languageOptions = [
   { label: 'English', value: 'en' },
 ]
 
-function exportData(): void {
-  const data = {
-    settings: settingsStore.settings,
+const message = useMessage()
+async function exportData(): Promise<void> {
+  const content = JSON.stringify({ settings: settingsStore.settings }, null, 2)
+  try {
+    if (await invoke<boolean>('export_text', { extension: 'json', content, preferences: true })) message.success('阅读设置已导出')
+  } catch (e) {
+    message.error(String(e))
   }
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = 'sunny-read-preferences.json'
-  a.click()
-  URL.revokeObjectURL(url)
 }
 
 function confirmReset(): void {

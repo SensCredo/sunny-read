@@ -36,12 +36,15 @@
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
+import { useMessage } from 'naive-ui'
+import { invoke } from '@tauri-apps/api/core'
 import { useNoteStore } from '@/stores/noteStore'
 
 const props = defineProps<{ show: boolean; bookId?: string }>()
 defineEmits<{ 'update:show': [value: boolean] }>()
 
 const noteStore = useNoteStore()
+const message = useMessage()
 const scope = ref<'current' | 'all'>('all')
 watch(() => props.show, (show) => {
   if (show) scope.value = props.bookId ? 'current' : 'all'
@@ -62,24 +65,9 @@ async function doExport(): Promise<void> {
   const ext = extMap[format.value]
 
   try {
-    const { save } = await import('@tauri-apps/plugin-dialog')
-    const path = await save({
-      filters: [{ name: '文件', extensions: [ext] }],
-      defaultPath: `notes-export.${ext}`,
-    })
-    if (path) {
-      const { writeTextFile } = await import('@tauri-apps/plugin-fs')
-      await writeTextFile(path, content)
-    }
-  } catch {
-    // Fallback: download via blob
-    const blob = new Blob([content], { type: 'text/plain' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `notes-export.${ext}`
-    a.click()
-    URL.revokeObjectURL(url)
+    if (await invoke<boolean>('export_text', { extension: ext, content, preferences: false })) message.success('笔记已导出')
+  } catch (e) {
+    message.error(String(e))
   }
 }
 

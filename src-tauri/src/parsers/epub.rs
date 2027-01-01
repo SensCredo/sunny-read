@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::fs;
-use std::io::Read;
+use super::limits;
 use std::path::Path;
 use zip::ZipArchive;
 use quick_xml::Reader;
@@ -13,9 +13,12 @@ pub struct EpubParser;
 
 impl EpubParser {
     pub fn parse(file_path: &Path) -> Result<BookMetadata, String> {
-        let file = fs::File::open(file_path).map_err(|e| format!("Cannot open file: {}", e))?;
-        let mut archive = ZipArchive::new(file).map_err(|e| format!("Invalid EPUB/ZIP: {}", e))?;
+        let mut archive = limits::archive(file_path)?;
 
+        for i in 0..archive.len() {
+            let item = archive.by_index_raw(i).map_err(|e| format!("EPUB 条目损坏：{e}"))?;
+            if item.size() > limits::ENTRY as u64 { return Err("EPUB 单个条目超过 16 MiB 上限".into()); }
+        }
         let opf_path = Self::find_opf_path(&mut archive)?;
         let opf_content = Self::read_zip_entry(&mut archive, &opf_path)?;
 
@@ -23,6 +26,9 @@ impl EpubParser {
         let (title, author, description, publisher, isbn, language, cover_href, spine_refs, manifest_items, spine_toc) =
             Self::parse_opf_manual(&opf_content)?;
 
+        if spine_refs.len() > limits::CHAPTERS || manifest_items.len() > 30_000 {
+            return Err("EPUB 目录或资源数量超限".into());
+        }
         let file_size = fs::metadata(file_path).map(|m| m.len()).unwrap_or(0);
 
         // Build chapter list from the spine; titles: EPUB3 nav -> EPUB2 NCX -> chapter heading -> "Chapter N"
@@ -42,9 +48,15 @@ impl EpubParser {
 
         let mut chapters: Vec<ChapterInfo> = Vec::new();
         let mut stack: Vec<(u32, String)> = Vec::new();
+        let manifest: HashMap<_, _> = manifest_items.iter().map(|m| (m.id.as_str(), m)).collect();
+        let mut heading_cache = HashMap::new();
+        let mut directory_bytes = 0usize;
         for (i, idref) in spine_refs.iter().enumerate() {
-            let Some(item) = manifest_items.iter().find(|m| m.id == *idref) else { continue };
+            let Some(item) = manifest.get(idref.as_str()) else { continue };
             let norm_href = normalize_epub_href(&opf_path, &item.href);
+            if norm_href.is_empty() || norm_href.len() > 4096 || item.href.len() > 4096 {
+                return Err("EPUB 章节路径为空或过长".into());
+            }
             let base = norm_href.rsplit('/').next().unwrap_or(&norm_href).to_string();
             let (title, level) = by_path
                 .get(&norm_href)
@@ -57,13 +69,19 @@ impl EpubParser {
                     }
                 })
                 .or_else(|| {
-                    Self::read_entry_lenient(&mut archive, &norm_href)
-                        .ok()
-                        .and_then(|html| extract_xhtml_heading(&html))
-                        .map(|t| (t, 0u32))
+                    heading_cache.entry(norm_href.clone()).or_insert_with(|| {
+                        Self::read_entry_lenient(&mut archive, &norm_href)
+                            .ok()
+                            .and_then(|html| extract_xhtml_heading(&html))
+                            .map(|t| (t, 0u32))
+                    }).clone()
                 })
                 .unwrap_or_else(|| (format!("Chapter {}", i + 1), 0u32));
 
+            directory_bytes += title.len() + norm_href.len();
+            if directory_bytes > limits::ENTRY || level > 128 {
+                return Err("EPUB 目录过大或层级过深".into());
+            }
             let id = Uuid::new_v4().to_string();
             while stack.last().map_or(false, |(l, _)| *l >= level) {
                 stack.pop();
@@ -291,8 +309,7 @@ impl EpubParser {
     }
 
     pub fn read_chapter(file_path: &Path, href: &str) -> Result<String, String> {
-        let file = fs::File::open(file_path).map_err(|e| format!("Cannot open file: {}", e))?;
-        let mut archive = ZipArchive::new(file).map_err(|e| format!("Invalid EPUB: {}", e))?;
+        let mut archive = limits::archive(file_path)?;
 
         Self::read_entry_lenient(&mut archive, href)
     }
@@ -341,7 +358,7 @@ impl EpubParser {
 
         // Simple string search for rootfile full-path
         for line in container_xml.lines() {
-            if let Some(start) = line.find("full-path=") {
+            if let Some(start) = line.find("full-path=\"") {
                 let after = &line[start + 11..]; // skip 'full-path="'
                 if let Some(end) = after.find('"') {
                     return Ok(after[..end].to_string());
@@ -357,12 +374,8 @@ impl EpubParser {
     }
 
     fn read_zip_entry(archive: &mut ZipArchive<fs::File>, name: &str) -> Result<String, String> {
-        let mut file = archive.by_name(name)
-            .map_err(|_| format!("Entry not found: {}", name))?;
-        let mut content = String::new();
-        file.read_to_string(&mut content)
-            .map_err(|e| format!("Failed to read entry {}: {}", name, e))?;
-        Ok(content)
+        String::from_utf8(limits::entry(archive, name, limits::ENTRY)?)
+            .map_err(|_| format!("EPUB 条目不是有效的 UTF-8 文本：{name}"))
     }
 
     fn read_zip_entry_by_suffix(archive: &mut ZipArchive<fs::File>, suffix: &str) -> Result<String, String> {
@@ -460,7 +473,7 @@ pub(crate) fn decode_html_entities(s: &str) -> String {
     while let Some(pos) = rest.find('&') {
         out.push_str(&rest[..pos]);
         let after = &rest[pos + 1..];
-        if let Some(semi) = after.find(';').filter(|&p| p <= 10) {
+        if let Some(semi) = after.as_bytes().iter().take(11).position(|&b| b == b';') {
             let ent = &after[..semi];
             let decoded = match ent {
                 "amp" => Some('&'),
@@ -745,7 +758,7 @@ fn extract_xhtml_heading(html: &str) -> Option<String> {
             let rest = html[after..].trim_start();
             for sub_tag in ["h4", "h5", "h6"] {
                 let prefix = format!("<{}", sub_tag);
-                if rest.len() > prefix.len() && rest[..prefix.len()].eq_ignore_ascii_case(&prefix) {
+                if rest.get(..prefix.len()).is_some_and(|s| s.eq_ignore_ascii_case(&prefix)) {
                     if let Some(sub) = tag_inner(rest, sub_tag) {
                         if !sub.is_empty() && !title.contains(&sub) {
                             return Some(format!("{} {}", title, sub));
@@ -763,6 +776,12 @@ fn extract_xhtml_heading(html: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn utf8_after_heading_is_not_sliced_in_the_middle_of_a_character() {
+        assert_eq!(extract_xhtml_heading("<h1>开篇</h1>📚正文").as_deref(), Some("开篇"));
+        assert_eq!(extract_xhtml_heading("<h1>开篇</h1><H4>引言</H4>").as_deref(), Some("开篇 引言"));
+    }
 
     #[test]
     fn ncx_nested_document_order() {

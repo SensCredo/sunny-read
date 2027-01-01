@@ -1,5 +1,5 @@
 {
-  "$schema": "https://raw.githubusercontent.com/nicepkg/tauri-schema/refs/heads/main/v2/tauri.conf.json",
+  "$schema": "./gen/schemas/desktop-schema.json",
   "productName": "Sunny Read",
   "version": "0.1.0",
   "identifier": "com.sunnyread.dev",
@@ -24,7 +24,8 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src ipc: http://ipc.localhost; frame-src 'self' about:; object-src 'none'; base-uri 'none'; form-action 'none'",
+      "devCsp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost ws://localhost:5173 ws://localhost:5174; frame-src 'self' about:; object-src 'none'; base-uri 'none'; form-action 'none'"
     }
   },
   "bundle": {

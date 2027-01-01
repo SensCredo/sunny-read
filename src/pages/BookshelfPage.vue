@@ -13,6 +13,18 @@
         >
           <LoadingSpinner v-if="bookStore.loading" message="加载书库..." />
           <EmptyState
+            v-else-if="bookStore.loadError"
+            message="书库加载失败"
+            :description="bookStore.loadError"
+          >
+            <n-button
+              type="primary"
+              @click="bookStore.loadBooks()"
+            >
+              重新加载
+            </n-button>
+          </EmptyState>
+          <EmptyState
             v-else-if="bookStore.filteredBooks.length === 0 && !bookStore.loading"
             :message="bookStore.books.length ? '没有符合条件的书籍' : '还没有添加任何书籍'"
             :description="bookStore.books.length ? '请调整搜索关键词或切换书籍分类' : '点击上方「导入」按钮或拖拽文件到此处来添加你的第一本书'"

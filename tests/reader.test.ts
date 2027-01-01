@@ -1,24 +1,26 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import { watch } from 'vue'
+import { useStatisticsStore } from '@/stores/statisticsStore'
+import { onFinishReaderFlip } from '@/composables/readerBus'
 import { useReaderStore } from '@/stores/readerStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { parseBookmarkPosition } from '@/utils/bookmark'
 
 const mocks = vi.hoisted(() => ({
-  read: vi.fn(), save: vi.fn(), update: vi.fn(), progress: vi.fn(), set: vi.fn(), get: vi.fn(),
+  read: vi.fn(), save: vi.fn(), time: vi.fn(), progress: vi.fn(), set: vi.fn(), get: vi.fn(),
 }))
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: mocks.read }))
 vi.mock('@/db', () => ({ getDb: async () => ({}) }))
 vi.mock('@/db/queries/books', () => ({
   getBookById: async (_db: unknown, id: string) => ({ id, format: 'txt', filePath: 'demo.txt' }),
-  updateBook: mocks.update,
 }))
 vi.mock('@/db/queries/chapters', () => ({
   getChaptersByBookId: async (_db: unknown, bookId: string) =>
     ['a', 'b', 'c'].map(id => ({ id, href: id, bookId, children: [] })),
 }))
-vi.mock('@/db/queries/reading', () => ({ getProgress: mocks.progress, saveProgress: mocks.save }))
+vi.mock('@/db/queries/reading', () => ({ getProgress: mocks.progress, saveProgress: mocks.save, insertReadingStat: mocks.time }))
 vi.mock('@/db/queries/settings', () => ({ getSetting: mocks.get, setSetting: mocks.set }))
 
 beforeEach(() => {
@@ -31,7 +33,57 @@ beforeEach(() => {
   })
 })
 
-afterEach(() => { vi.useRealTimers() })
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+
+it('关窗完成翻页并等待在途计时和尾段入库，重复关闭不重复保存', async () => {
+  const reader = useReaderStore()
+  const stats = useStatisticsStore()
+  await reader.openBook('book')
+  let finish!: () => void
+  mocks.time.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+  void stats.recordReadingSession('book', 30)
+  const off = onFinishReaderFlip(() => reader.setPosition({ percentage: 0.6, cfi: 'frac:0.80000' }))
+  const stop = watch(() => reader.isReaderOpen, open => {
+    if (!open) void stats.recordReadingSession('book', 7)
+  }, { flush: 'sync' })
+  try {
+    const closing = reader.closeBook()
+    expect(await reader.closeBook()).toBe(false)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mocks.time).toHaveBeenCalledTimes(1)
+    expect(reader.currentBook?.id).toBe('book')
+    finish()
+    expect(await closing).toBe(true)
+    expect(mocks.save).toHaveBeenCalledTimes(1)
+    expect(mocks.save.mock.calls[0][0]).toMatchObject({ percentage: 0.6, cfi: 'frac:0.80000' })
+    expect(mocks.time).toHaveBeenCalledTimes(2)
+    expect(stats.totalReadingTime).toBe(37)
+  } finally {
+    stop()
+    off()
+  }
+})
+
+it('进度或计时写入失败保留正文和位置，重试不会重复累加已提交的时间', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const reader = useReaderStore()
+  const stats = useStatisticsStore()
+  await reader.openBook('book')
+  mocks.time.mockRejectedValue(new Error('busy'))
+  await stats.recordReadingSession('book', 9)
+  expect(await reader.closeBook()).toBe(false)
+  expect(stats.totalReadingTime).toBe(0)
+  mocks.time.mockResolvedValue(undefined)
+  mocks.save.mockRejectedValueOnce(new Error('full'))
+  expect(await reader.closeBook()).toBe(false)
+  expect(stats.totalReadingTime).toBe(9)
+  expect(reader.isReaderOpen).toBe(true)
+  expect(reader.content).toBe('b')
+  expect(reader.position.percentage).toBe(0.5)
+  expect(await reader.closeBook()).toBe(true)
+  expect(stats.totalReadingTime).toBe(9)
+  expect(reader.currentBook).toBeNull()
+})
 
 it('旧配置中的非法字号和行高不会进入渲染器', async () => {
   mocks.get.mockResolvedValue(JSON.stringify({ fontSize: 999, lineHeight: '1.6', theme: 'missing' }))
@@ -60,8 +112,8 @@ it('重新打开后立即退出仍保留章节内进度，且没有延迟的二�
   await reader.closeBook()
   await vi.advanceTimersByTimeAsync(3000)
   expect(mocks.save).toHaveBeenCalledTimes(1)
-  expect(mocks.save.mock.calls[0][1]).toMatchObject({ chapterId: 'b', percentage: 0.5, characterOffset: 40 })
-  expect(mocks.update.mock.calls[0].slice(1)).toEqual(['book', expect.objectContaining({ currentChapterIndex: 1, progress: 0.5 })])
+  expect(mocks.save.mock.calls[0][0]).toMatchObject({ chapterId: 'b', percentage: 0.5, characterOffset: 40 })
+  expect(mocks.save.mock.calls[0][1]).toBe(1)
 })
 
 it('跨章书签优先于上次位置，同章旧书签回到章首', async () => {
