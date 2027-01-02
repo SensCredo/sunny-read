@@ -113,7 +113,9 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml  # 后端测试
 # Windows PowerShell 可运行 .\\tests\\webview\\run.ps1 检查 WebView2 排版
 ```
 
-Windows 回归脚本使用独立的 WebView2 窗口、合成书库和测试正文，检查阅读排版、千本书架渲染和 800×600 双语页面。完成后可查看 `src-tauri/target/reader-report.log`。
+[GitHub Actions](https://github.com/SensCredo/sunny-read/actions/workflows/check.yml) 在推送和拉取请求时并行检查 Windows、Ubuntu 24.04 和 macOS。每个平台都执行类型检查、严格 ESLint、前端测试与构建、Rust 测试和嵌入前端资源的桌面构建。Linux 任务自动安装 [Tauri 系统依赖](https://v2.tauri.app/start/prerequisites/)。检查任务不生成发布安装包。
+
+Windows 额外运行 WebView2 回归脚本，使用独立窗口、合成书库和测试正文，检查阅读排版、千本书架渲染和 800×600 双语页面。完成后可查看 `src-tauri/target/reader-report.log`。
 
 常规 Rust 测试会生成小型 AZW3 样本。另有 5 项样本测试默认标记为 `ignored`。如需运行，请将 `AZW3_TEST_FILE` 指向用于长书回归的原书（PalmDOC 压缩，超过 500 章并包含分层目录），将 `AZW3_REF_BIN` 指向独立解压的原始正文二进制文件。运行 `cargo test --locked --manifest-path src-tauri/Cargo.toml -- --ignored --test-threads=1`。本地书籍和对照文件无需放入仓库。
 

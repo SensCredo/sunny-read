@@ -61,7 +61,7 @@
 | [x] 41 | P2 | 书库查询只返回封面存在标识，原图保留在本地数据库中。客户端按需读取最大 280×400 的 JPEG 缩略图，最多并行 2 个请求、缓存 96 个结果。三种书架视图和书库表格使用虚拟滚动 | `queries.rs`、`thumbnail.ts`、`useVirtualScroll.ts`、`tests/shelf.test.ts`、`tests/webview/shelf.ts` |
 | [x] 42 | P2 | 文件、文件夹和拖放共用任务队列，扫描时规范路径、去重、跳过链接、逐项报告目录读取或导入失败。取消时保留已完成项，支持单独重试失败及取消项 | `commands/books.rs`、`bookStore.ts`、`ImportDialog.vue`。测试重复路径、目录错误、取消和重试 |
 | [x] 43 | P2 | 主页面、阅读控件、导航、日期和备份确认支持中英文。补上按钮名称、键盘焦点、主题按钮、进度滑块、书架方向键、Home、End 和 Shift+F10 | `i18n/`、`AppSidebar.vue`、`ReadingProgressBar.vue`。Windows WebView2 检查七个页面，涵盖 800×600 下的工具栏与主题弹窗 |
-| [x] 44 | P2 | 生成小于 1 KiB 的原创 AZW3 测试数据，真实样本测试明确标记忽略。整理模板警告，移除未使用的 dayjs、epubjs。Windows CI 包含类型检查、严格 lint、测试、前后端构建与 WebView2 | `parsers/azw3.rs`、`.github/workflows/check.yml`。本机运行各检查，远端工作流待推送后验证 |
+| [x] 44 | P2 | 生成小于 1 KiB 的原创 AZW3 测试数据，真实样本测试明确标记忽略。整理模板警告，移除未使用的 dayjs、epubjs。Windows、Linux 和 macOS 并行执行类型检查、严格 lint、测试和前后端构建，Windows 额外验证 WebView2 | `parsers/azw3.rs`、`.github/workflows/check.yml`。[查看各平台 CI 结果](https://github.com/SensCredo/sunny-read/actions/workflows/check.yml) |
 
 ## 验证记录
 
