@@ -22,3 +22,74 @@ jobs:
       - run: cargo build --locked --manifest-path src-tauri/Cargo.toml --features custom-protocol
       - run: ./tests/webview/run.ps1
         shell: pwsh
+
+  installers:
+    if: github.event_name == 'push' && github.ref == 'refs/tags/v0.1.0'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check release version
+        shell: pwsh
+        run: |
+          $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw 'Tag does not match Tauri version' }
+      - run: npm ci
+      - run: npm run tauri -- build --ci --bundles nsis,msi -- --locked
+      - name: Collect Windows x64 installers
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path installers
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          foreach ($pattern in "nsis/Sunny Read_${version}_x64-setup.exe", "msi/Sunny Read_${version}_x64_*.msi") {
+            $files = @(Get-ChildItem -File -Path "src-tauri/target/release/bundle/$pattern")
+            if ($files.Count -ne 1 -or $files[0].Length -eq 0) { throw "Expected one installer for $pattern" }
+            $file = $files[0]
+            Copy-Item -LiteralPath $file.FullName -Destination ("installers/" + $file.Name.Replace(' ', '-'))
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installers
+          path: installers/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [windows, installers]
+    if: github.event_name == 'push' && github.ref == 'refs/tags/v0.1.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-installers
+          path: installers
+      - name: Publish Sunny Read for Windows
+        working-directory: installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum ./*.exe ./*.msi > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" ./*.exe ./*.msi SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "Sunny Read $GITHUB_REF_NAME · 桑葚阅读" \
+            --notes-file - <<'NOTES'
+          ## Windows x64
+
+          选择 EXE 或 MSI 安装包即可。安装包未签名，下载后可用 SHA256SUMS.txt 核对文件。已有书库的用户建议先备份书库和原书文件。
+
+          ## 本版功能
+
+          - 支持 EPUB、AZW3、TXT 和 Markdown，提供滚动阅读、单双栏翻页和进度恢复。
+          - 支持全文搜索、书签、划线批注、笔记导出、阅读统计、分类管理和书库备份。
+          - 大书架采用虚拟滚动和按需缩略图。文件、文件夹及拖放导入支持取消、逐项查看结果和失败重试。
+          - 完善中英文界面、键盘操作和 800×600 窗口布局。
+          NOTES
