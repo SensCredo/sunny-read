@@ -11,7 +11,7 @@
   <n-modal
     :show="!!draft"
     preset="card"
-    title="添加批注"
+    :title="tr('notes.addNote')"
     style="width: 440px"
     @update:show="cancel"
   >
@@ -22,19 +22,20 @@
       <n-input
         v-model:value="note"
         type="textarea"
-        placeholder="写下你的想法"
+        :placeholder="tr('ui.thoughts')"
       />
       <n-button
         type="primary"
         :loading="saving"
         @click="save('#ffcc80')"
       >
-        保存划线与批注
+        {{ tr('ui.saveNote') }}
       </n-button>
     </n-space>
   </n-modal>
 </template>
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import { useReaderStore } from '@/stores/readerStore'
@@ -52,7 +53,7 @@ function cancel() {
 }
 async function copy() {
   try { await navigator.clipboard.writeText(reader.selection!.text); cancel() }
-  catch { message.error('复制失败，请使用 Ctrl+C') }
+  catch { message.error(tr('ui.copyHint')) }
 }
 async function save(color: string) {
   const s = draft.value ?? reader.selection
@@ -63,7 +64,7 @@ async function save(color: string) {
     startCfi: 'text:' + s.start, endCfi: 'text:' + (s.start + s.text.length), note: note.value,
   })
   saving.value = false
-  if (saved) { cancel(); message.success('划线已保存') }
-  else message.error('保存失败，请重试')
+  if (saved) { cancel(); message.success(tr('ui.saved')) }
+  else message.error(tr('ui.saveError'))
 }
 </script>

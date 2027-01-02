@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
@@ -45,18 +46,18 @@ export const useSearchStore = defineStore('search', () => {
       let missed = 0
       for (const [i, book] of books.entries()) {
         if (seq !== run) return
-        status.value = '搜索正文 ' + (i + 1) + ' / ' + books.length
+        status.value = tr('ui.searchProgress') + ' ' + (i + 1) + ' / ' + books.length
         try {
           const report = await searchBody(book.id, q, epoch)
           if (seq !== run) return
           if (report.skipped || report.truncated) missed++
           for (const m of report.matches) {
             add(book.id, m.chapterId, m.chapterTitle + ' · ' + m.snippet)
-            if (results.value.length >= 300) { status.value = '结果已截断，请缩小搜索范围'; return }
+            if (results.value.length >= 300) { status.value = tr('ui.truncated'); return }
           }
         } catch { missed++ }
       }
-      if (seq === run) status.value = missed ? missed + ' 本书的结果不完整，请检查原文件或缩小范围' : ''
+      if (seq === run) status.value = missed ? tr('ui.incomplete', [missed]) : ''
     } catch (e) { if (seq === run) status.value = String(e) }
     finally { if (seq === run) searching.value = false }
   }

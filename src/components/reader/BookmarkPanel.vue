@@ -1,25 +1,61 @@
 <template>
   <div class="bookmark-panel">
-    <n-button size="small" block secondary @click="quickAddBookmark">
-      <template #icon><n-icon><BookmarkOutline /></n-icon></template>
+    <n-button
+      size="small"
+      block
+      secondary
+      @click="quickAddBookmark"
+    >
+      <template #icon>
+        <n-icon><BookmarkOutline /></n-icon>
+      </template>
       {{ t('bookmarks.add') }}
     </n-button>
-    <div v-if="readerBookmarks.length === 0" class="empty-hint">{{ t('bookmarks.empty') }}</div>
+    <div
+      v-if="readerBookmarks.length === 0"
+      class="empty-hint"
+    >
+      {{ t('bookmarks.empty') }}
+    </div>
     <div
       v-for="bm in readerBookmarks"
       :key="bm.id"
       class="bookmark-item"
+      role="button"
+      tabindex="0"
+      @keydown.enter.self.prevent="goTo(bm)"
+      @keydown.space.self.prevent="goTo(bm)"
       @click="goTo(bm)"
     >
-      <div class="bm-title">{{ bm.title || t('bookmarks.unnamed') }}</div>
-      <div v-if="bm.note" class="bm-note">{{ bm.note }}</div>
+      <div class="bm-title">
+        {{ bm.title || t('bookmarks.unnamed') }}
+      </div>
+      <div
+        v-if="bm.note"
+        class="bm-note"
+      >
+        {{ bm.note }}
+      </div>
       <div class="bm-actions">
         <span class="bm-date">{{ formatDate(bm.createdAt) }}</span>
         <div class="bm-buttons">
-          <n-button text size="tiny" @click.stop="openEdit(bm)">{{ t('common.edit') }}</n-button>
+          <n-button
+            text
+            size="tiny"
+            @click.stop="openEdit(bm)"
+          >
+            {{ t('common.edit') }}
+          </n-button>
           <n-popconfirm @positive-click="remove(bm.id)">
             <template #trigger>
-              <n-button text size="tiny" type="error" @click.stop>{{ t('common.delete') }}</n-button>
+              <n-button
+                text
+                size="tiny"
+                type="error"
+                @click.stop
+              >
+                {{ t('common.delete') }}
+              </n-button>
             </template>
             {{ t('bookmarks.deleteConfirm') }}
           </n-popconfirm>

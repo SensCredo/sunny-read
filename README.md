@@ -7,10 +7,10 @@
 ## ✨ 功能特性
 
 ### 📚 书架管理
-- 支持单文件与文件夹批量导入书籍
+- 支持多选文件、文件夹和拖放导入。可分页查看逐项结果、取消任务并重试失败和取消项。取消扫描时可重新扫描原路径，取消导入时会先完成当前文件，保留已入库书籍。
 - 自定义分类，可多选书籍归类。书库管理支持重新关联迁移的原书、重建 TXT 和 Markdown 目录
 - 按阅读状态筛选，网格、列表和卡片三种视图
-- 书籍详情、封面展示
+- 按需加载封面缩略图。Tab 聚焦书架后用方向键、Home 或 End 选择书籍，Enter 或空格打开，Shift+F10 显示菜单。聚焦阅读进度条后可用方向键调整进度。
 
 ### 📖 阅读器
 - 支持 **EPUB**、**AZW3**、**TXT**，**Markdown** 可按标题生成目录并切换排版或纯文本
@@ -112,6 +112,10 @@ npm run lint    # ESLint 检查
 cargo test --locked --manifest-path src-tauri/Cargo.toml  # 后端测试
 # Windows PowerShell 可运行 .\\tests\\webview\\run.ps1 检查 WebView2 排版
 ```
+
+Windows 回归脚本使用独立的 WebView2 窗口、合成书库和测试正文，检查阅读排版、千本书架渲染和 800×600 双语页面。完成后可查看 `src-tauri/target/reader-report.log`。
+
+常规 Rust 测试会生成小型 AZW3 样本。另有 5 项样本测试默认标记为 `ignored`。如需运行，请将 `AZW3_TEST_FILE` 指向用于长书回归的原书（PalmDOC 压缩，超过 500 章并包含分层目录），将 `AZW3_REF_BIN` 指向独立解压的原始正文二进制文件。运行 `cargo test --locked --manifest-path src-tauri/Cargo.toml -- --ignored --test-threads=1`。本地书籍和对照文件无需放入仓库。
 
 ## 📁 项目结构
 

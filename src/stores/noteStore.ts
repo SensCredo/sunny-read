@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import { report } from '@/utils/storageNotice'
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
@@ -38,7 +39,7 @@ export const useNoteStore = defineStore('note', () => {
       const rows = await notesQueries.getHighlightsByBookId(db, bookId)
       if (seq === generation) highlights.value = rows
     } catch (e) {
-      if (seq === generation) report('加载笔记失败', e, () => loadBookHighlights(bookId))
+      if (seq === generation) report(tr('ui.notesError'), e, () => loadBookHighlights(bookId))
     } finally {
       if (seq === generation) loading.value = false
     }
@@ -52,7 +53,7 @@ export const useNoteStore = defineStore('note', () => {
       const rows = await notesQueries.getAllHighlights(db)
       if (seq === generation) highlights.value = rows
     } catch (e) {
-      if (seq === generation) report('加载笔记失败', e, loadAllHighlights)
+      if (seq === generation) report(tr('ui.notesError'), e, loadAllHighlights)
     } finally {
       if (seq === generation) loading.value = false
     }
@@ -91,7 +92,7 @@ export const useNoteStore = defineStore('note', () => {
       }
       return true
     } catch (e) {
-      report('保存失败，草稿已保留', e)
+      report(tr('ui.draft'), e)
       return false
     } finally { saving.value = false }
   }
@@ -102,7 +103,7 @@ export const useNoteStore = defineStore('note', () => {
       await notesQueries.deleteHighlight(db, id)
       highlights.value = highlights.value.filter(h => h.id !== id)
     } catch (e) {
-      report('删除失败', e)
+      report(tr('ui.deleteError'), e)
     }
   }
 
@@ -112,7 +113,7 @@ export const useNoteStore = defineStore('note', () => {
       : highlights.value
 
     if (format === 'markdown') {
-      let md = '# 读书笔记\n\n'
+      let md = '# ' + tr('ui.notes') + '\n\n'
       const grouped = new Map<string, Highlight[]>()
       for (const h of items) {
         const key = h.bookId
@@ -137,7 +138,7 @@ export const useNoteStore = defineStore('note', () => {
     // TXT
     return items.map(h => {
       let txt = `「${h.text}」`
-      if (h.note) txt += `\n批注: ${h.note}`
+      if (h.note) txt += `\n${tr('ui.annotation')}: ${h.note}`
       return txt
     }).join('\n\n---\n\n')
   }

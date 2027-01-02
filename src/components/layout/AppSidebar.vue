@@ -2,21 +2,31 @@
   <div class="app-sidebar-inner">
     <div class="sidebar-header">
       <h1 class="sidebar-logo">
-        <n-icon size="24" color="#4a90d9">
+        <n-icon
+          size="24"
+          color="#4a90d9"
+        >
           <BookOutline />
         </n-icon>
-        <span class="logo-text">桑葚阅读</span>
+        <span class="logo-text">{{ tr('app.subtitle') }}</span>
       </h1>
     </div>
-    <n-menu
-      :value="currentRoute"
-      :options="menuOptions"
-      @update:value="navigateTo"
-    />
+    <nav :aria-label="tr('ui.navigation')">
+      <button
+        v-for="item in menuOptions"
+        :key="item.key"
+        class="nav-item"
+        :aria-current="currentRoute === item.key ? 'page' : undefined"
+        @click="navigateTo(item.key)"
+      >
+        <component :is="item.icon" /> {{ item.label }}
+      </button>
+    </nav>
     <div class="sidebar-footer">
       <n-button
         size="small"
         quaternary
+        :aria-label="tr('ui.toggleTheme')"
         @click="themeStore.setAppTheme(themeStore.resolvedTheme === 'dark' ? 'light' : 'dark')"
       >
         <template #icon>
@@ -31,6 +41,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, h } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { NIcon } from 'naive-ui'
@@ -50,14 +61,14 @@ function renderIcon(icon: typeof BookOutline) {
   return () => h(NIcon, null, { default: () => h(icon) })
 }
 
-const menuOptions = [
-  { label: '书架', key: '/', icon: renderIcon(BookOutline) },
-  { label: '书库管理', key: '/library', icon: renderIcon(LibraryOutline) },
-  { label: '笔记', key: '/notes', icon: renderIcon(PencilOutline) },
-  { label: '书签', key: '/bookmarks', icon: renderIcon(BookmarkOutline) },
-  { label: '阅读统计', key: '/statistics', icon: renderIcon(StatsChartOutline) },
-  { label: '设置', key: '/settings', icon: renderIcon(SettingsOutline) },
-]
+const menuOptions = computed(() => [
+  { label: tr('nav.bookshelf'), key: '/', icon: renderIcon(BookOutline) },
+  { label: tr('nav.library'), key: '/library', icon: renderIcon(LibraryOutline) },
+  { label: tr('nav.notes'), key: '/notes', icon: renderIcon(PencilOutline) },
+  { label: tr('nav.bookmarks'), key: '/bookmarks', icon: renderIcon(BookmarkOutline) },
+  { label: tr('nav.statistics'), key: '/statistics', icon: renderIcon(StatsChartOutline) },
+  { label: tr('nav.settings'), key: '/settings', icon: renderIcon(SettingsOutline) },
+])
 
 function navigateTo(key: string): void {
   router.push(key)

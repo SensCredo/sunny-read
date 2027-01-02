@@ -11,17 +11,17 @@
     >
       <LoadingSpinner
         v-if="readerStore.isLoading"
-        message="加载中..."
+        :message="tr('common.loading')"
       />
       <div
         v-else-if="readerStore.loadError && !readerStore.currentChapter"
         class="reader-error"
         role="alert"
       >
-        <p>无法打开书籍</p>
+        <p>{{ tr('ui.openError') }}</p>
         <p>{{ readerStore.loadError }}</p>
         <router-link to="/">
-          返回书架
+          {{ tr('reader.back') }}
         </router-link>
       </div>
       <ReaderContent v-else />
@@ -40,6 +40,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { ref, onUnmounted, computed, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import { useReaderStore } from '@/stores/readerStore'
@@ -65,7 +66,7 @@ watch(() => readerStore.saveError, error => {
   if (error) message.error(error)
 })
 watch(() => readerStore.loadError, error => {
-  if (error && readerStore.currentChapter) message.error('无法加载章节，已保留原位置。' + error)
+  if (error && readerStore.currentChapter) message.error(tr('ui.chapterError') + error)
 })
 const { quickAddBookmark } = useQuickBookmark()
 const toolbarVisible = ref(true)
@@ -89,39 +90,39 @@ const keyboardActions = computed(() => {
     {
       key: 'ArrowLeft',
       handler: () => (paginated ? emitReaderFlip(-1) : readerStore.navigatePrev()),
-      description: paginated ? '上一页' : '上一章',
+      description: paginated ? tr('ui.prev') : tr('ui.prevChapter'),
     },
     {
       key: 'ArrowRight',
       handler: () => (paginated ? emitReaderFlip(1) : readerStore.navigateNext()),
-      description: paginated ? '下一页' : '下一章',
+      description: paginated ? tr('ui.next') : tr('ui.nextChapter'),
     },
     {
       key: 'f', ctrlKey: true,
       handler: () => readerStore.toggleSidebar('search'),
-      description: '搜索',
+      description: tr('reader.search'),
     },
     {
       key: 'd', ctrlKey: true,
       handler: () => quickAddBookmark(),
-      description: '添加书签',
+      description: tr('bookmarks.add'),
     },
     {
       key: 'b', ctrlKey: true,
       handler: () => readerStore.toggleSidebar('bookmarks'),
-      description: '书签',
+      description: tr('bookmarks.title'),
     },
     {
       key: 't', ctrlKey: true,
       handler: () => readerStore.toggleSidebar('toc'),
-      description: '目录',
+      description: tr('reader.toc'),
     },
     {
       key: 'Escape',
       handler: () => {
         readerStore.sidebarOpen = false
       },
-      description: '关闭面板',
+      description: tr('ui.closePanel'),
     },
   ]
 })

@@ -1,40 +1,61 @@
 <template>
   <n-modal
     :show="show"
-    @update:show="$emit('update:show', $event)"
-    title="导出笔记"
+    :title="tr('ui.exportNotes')"
     preset="card"
     style="width: 420px"
+    @update:show="$emit('update:show', $event)"
   >
     <div class="export-dialog">
       <div class="export-option">
-        <label>导出范围</label>
+        <label>{{ tr('ui.scope') }}</label>
         <n-radio-group v-model:value="scope">
-          <n-radio value="current" :disabled="!bookId">当前书籍</n-radio>
-          <n-radio value="all">全部书籍</n-radio>
+          <n-radio
+            value="current"
+            :disabled="!bookId"
+          >
+            {{ tr('notes.exportCurrent') }}
+          </n-radio>
+          <n-radio value="all">
+            {{ tr('bookmarks.filterAll') }}
+          </n-radio>
         </n-radio-group>
       </div>
       <div class="export-option">
-        <label>导出格式</label>
+        <label>{{ tr('ui.exportFormat') }}</label>
         <n-radio-group v-model:value="format">
-          <n-radio value="markdown">Markdown</n-radio>
-          <n-radio value="txt">纯文本 (TXT)</n-radio>
-          <n-radio value="json">JSON</n-radio>
+          <n-radio value="markdown">
+            Markdown
+          </n-radio>
+          <n-radio value="txt">
+            {{ tr('ui.txt') }}
+          </n-radio>
+          <n-radio value="json">
+            JSON
+          </n-radio>
         </n-radio-group>
       </div>
       <div class="export-preview">
-        <label>预览</label>
+        <label>{{ tr('ui.preview') }}</label>
         <pre class="preview-content">{{ preview }}</pre>
       </div>
       <div class="export-actions">
-        <n-button type="primary" @click="doExport">导出文件</n-button>
-        <n-button @click="copyToClipboard">复制到剪贴板</n-button>
+        <n-button
+          type="primary"
+          @click="doExport"
+        >
+          {{ tr('ui.exportFile') }}
+        </n-button>
+        <n-button @click="copyToClipboard">
+          {{ tr('ui.clipboard') }}
+        </n-button>
       </div>
     </div>
   </n-modal>
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { ref, computed, watch } from 'vue'
 import { useMessage } from 'naive-ui'
 import { invoke } from '@tauri-apps/api/core'
@@ -68,7 +89,7 @@ async function doExport(): Promise<void> {
 
   try {
     exporting.value = true
-    if (await invoke<boolean>('export_text', { extension: ext, content, preferences: false })) message.success('笔记已导出')
+    if (await invoke<boolean>('export_text', { extension: ext, content, preferences: false })) message.success(tr('ui.exported'))
   } catch (e) {
     message.error(String(e))
   } finally { exporting.value = false }
@@ -77,8 +98,8 @@ async function doExport(): Promise<void> {
 async function copyToClipboard(): Promise<void> {
   const bid = scope.value === 'current' ? props.bookId : undefined
   const content = noteStore.exportNotes(bid, format.value)
-  try { await navigator.clipboard.writeText(content); message.success('已复制') }
-  catch (e) { message.error('复制失败。' + String(e)) }
+  try { await navigator.clipboard.writeText(content); message.success(tr('ui.copied')) }
+  catch (e) { message.error(tr('ui.copyError') + String(e)) }
 }
 </script>
 

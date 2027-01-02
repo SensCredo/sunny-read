@@ -1,5 +1,8 @@
 <template>
-  <div class="reader-layout" :class="readerThemeClass">
+  <div
+    class="reader-layout"
+    :class="readerThemeClass"
+  >
     <slot />
   </div>
 </template>

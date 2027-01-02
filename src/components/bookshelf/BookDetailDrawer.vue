@@ -5,46 +5,72 @@
     placement="right"
     @update:show="$emit('update:show', $event)"
   >
-    <n-drawer-content v-if="book" :title="book.title" closable>
+    <n-drawer-content
+      v-if="book"
+      :title="book.title"
+      closable
+    >
       <div class="detail-content">
         <div class="cover-section">
-          <BookCover :book="book" size="large" />
+          <BookCover
+            :book="book"
+            size="large"
+          />
         </div>
 
-        <n-descriptions label-placement="left" :column="1" size="small" bordered>
-          <n-descriptions-item label="标题">
+        <n-descriptions
+          label-placement="left"
+          :column="1"
+          size="small"
+          bordered
+        >
+          <n-descriptions-item :label="tr('ui.title')">
             <n-input
               v-model:value="editTitle"
               size="small"
               @blur="saveTitle"
             />
           </n-descriptions-item>
-          <n-descriptions-item label="作者">
+          <n-descriptions-item :label="tr('ui.author')">
             <n-input
               v-model:value="editAuthor"
               size="small"
               @blur="saveAuthor"
             />
           </n-descriptions-item>
-          <n-descriptions-item label="格式">
-            <n-tag :bordered="false" size="small">{{ book.format.toUpperCase() }}</n-tag>
+          <n-descriptions-item :label="tr('ui.format')">
+            <n-tag
+              :bordered="false"
+              size="small"
+            >
+              {{ book.format.toUpperCase() }}
+            </n-tag>
           </n-descriptions-item>
-          <n-descriptions-item label="文件大小">
+          <n-descriptions-item :label="tr('ui.size')">
             {{ formatSize(book.fileSize) }}
           </n-descriptions-item>
-          <n-descriptions-item label="导入时间">
+          <n-descriptions-item :label="tr('ui.date')">
             {{ formatDate(book.importDate) }}
           </n-descriptions-item>
-          <n-descriptions-item v-if="book.publisher" label="出版社">
+          <n-descriptions-item
+            v-if="book.publisher"
+            :label="tr('ui.publisher')"
+          >
             {{ book.publisher }}
           </n-descriptions-item>
-          <n-descriptions-item v-if="book.isbn" label="ISBN">
+          <n-descriptions-item
+            v-if="book.isbn"
+            label="ISBN"
+          >
             {{ book.isbn }}
           </n-descriptions-item>
-          <n-descriptions-item v-if="book.language" label="语言">
+          <n-descriptions-item
+            v-if="book.language"
+            :label="tr('settings.language')"
+          >
             {{ book.language }}
           </n-descriptions-item>
-          <n-descriptions-item label="阅读状态">
+          <n-descriptions-item :label="tr('ui.readingStatus')">
             <n-select
               v-model:value="editStatus"
               :options="statusOptions"
@@ -52,19 +78,30 @@
               @update:value="saveStatus"
             />
           </n-descriptions-item>
-          <n-descriptions-item label="评分">
-            <n-rate v-model:value="editRating" size="small" @update:value="saveRating" />
+          <n-descriptions-item :label="tr('ui.rating')">
+            <n-rate
+              v-model:value="editRating"
+              size="small"
+              @update:value="saveRating"
+            />
           </n-descriptions-item>
-          <n-descriptions-item label="阅读进度">
+          <n-descriptions-item :label="tr('ui.readProgress')">
             {{ Math.round(book.progress * 100) }}%
           </n-descriptions-item>
         </n-descriptions>
 
         <n-divider />
 
-        <n-button type="error" secondary block @click="handleDelete">
-          <template #icon><n-icon><TrashOutline /></n-icon></template>
-          删除书籍
+        <n-button
+          type="error"
+          secondary
+          block
+          @click="handleDelete"
+        >
+          <template #icon>
+            <n-icon><TrashOutline /></n-icon>
+          </template>
+          {{ tr('ui.deleteBook') }}
         </n-button>
       </div>
     </n-drawer-content>
@@ -72,6 +109,8 @@
 </template>
 
 <script setup lang="ts">
+import i18n, { tr } from '@/i18n'
+import { computed } from 'vue'
 import { ref, watch } from 'vue'
 import { TrashOutline } from '@vicons/ionicons5'
 import { useBookStore } from '@/stores/bookStore'
@@ -95,12 +134,12 @@ const editAuthor = ref('')
 const editStatus = ref<BookStatus>('unread')
 const editRating = ref(0)
 
-const statusOptions = [
-  { label: '未读', value: 'unread' },
-  { label: '阅读中', value: 'reading' },
-  { label: '已读完', value: 'finished' },
-  { label: '已放弃', value: 'abandoned' },
-]
+const statusOptions = computed(() => [
+  { label: tr('bookshelf.unread'), value: 'unread' },
+  { label: tr('bookshelf.reading'), value: 'reading' },
+  { label: tr('bookshelf.finished'), value: 'finished' },
+  { label: tr('bookshelf.abandoned'), value: 'abandoned' },
+])
 
 watch(() => props.book, (b) => {
   if (b) {
@@ -149,7 +188,7 @@ function formatSize(bytes: number): string {
 
 function formatDate(dateStr: string): string {
   if (!dateStr) return ''
-  return new Date(dateStr).toLocaleDateString('zh-CN')
+  return new Date(dateStr).toLocaleDateString(i18n.global.locale.value)
 }
 </script>
 

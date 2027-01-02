@@ -1,21 +1,41 @@
 <template>
   <!-- 分页模式使用两侧翻页热区和触摸滑动，正文可选字 -->
-  <div v-if="!paginated" class="page-navigation">
-    <div v-if="hasPrev" class="nav-area nav-prev" title="上一章" @click="$emit('prev')">
-      <n-icon size="22" class="nav-icon">
+  <div
+    v-if="!paginated"
+    class="page-navigation"
+  >
+    <button
+      v-if="hasPrev"
+      class="nav-area nav-prev"
+      :aria-label="tr('ui.prevChapter')"
+      @click="$emit('prev')"
+    >
+      <n-icon
+        size="22"
+        class="nav-icon"
+      >
         <ChevronBackOutline />
       </n-icon>
-    </div>
+    </button>
     <div class="nav-center" />
-    <div v-if="hasNext" class="nav-area nav-next" title="下一章" @click="$emit('next')">
-      <n-icon size="22" class="nav-icon">
+    <button
+      v-if="hasNext"
+      class="nav-area nav-next"
+      :aria-label="tr('ui.nextChapter')"
+      @click="$emit('next')"
+    >
+      <n-icon
+        size="22"
+        class="nav-icon"
+      >
         <ChevronForwardOutline />
       </n-icon>
-    </div>
+    </button>
   </div>
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { ChevronBackOutline, ChevronForwardOutline } from '@vicons/ionicons5'
 
 defineProps<{
@@ -44,6 +64,8 @@ defineEmits<{
 }
 
 .nav-area {
+  border: none;
+  background: transparent;
   width: 48px;
   display: flex;
   align-items: center;
@@ -54,7 +76,7 @@ defineEmits<{
   transition: opacity 0.2s;
 }
 
-.nav-area:hover {
+.nav-area:focus-visible, .nav-area:hover {
   opacity: 1;
 }
 

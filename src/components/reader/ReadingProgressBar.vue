@@ -1,15 +1,24 @@
 <template>
-  <div class="progress-bar-container" title="点击跳转阅读位置">
-    <div class="progress-clickable" @click="handleClick">
-      <div class="progress-track">
-        <div class="progress-fill" :style="{ width: pct + '%' }" />
-      </div>
-    </div>
+  <div
+    class="progress-bar-container"
+    :title="tr('ui.seek')"
+  >
+    <input
+      class="progress-clickable"
+      type="range"
+      min="0"
+      max="100"
+      step="1"
+      :aria-label="tr('ui.readProgress')"
+      :value="pct"
+      @change="seek"
+    >
     <span class="progress-label">{{ pct }}%</span>
   </div>
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed } from 'vue'
 import { useReaderStore } from '@/stores/readerStore'
 
@@ -17,10 +26,8 @@ const readerStore = useReaderStore()
 
 const pct = computed(() => Math.round((readerStore.position.percentage || 0) * 100))
 
-function handleClick(e: MouseEvent): void {
-  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-  const ratio = (e.clientX - rect.left) / rect.width
-  readerStore.seekToRatio(Math.max(0, Math.min(1, ratio)))
+function seek(event: Event) {
+  readerStore.seekToRatio((event.target as HTMLInputElement).valueAsNumber / 100)
 }
 </script>
 
@@ -38,26 +45,7 @@ function handleClick(e: MouseEvent): void {
 .progress-clickable {
   flex: 1;
   cursor: pointer;
-  padding: 5px 0;
-}
-
-.progress-track {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--reader-chrome-border, var(--app-border));
-  overflow: hidden;
-  transition: height 0.15s ease;
-}
-
-.progress-clickable:hover .progress-track {
-  height: 6px;
-}
-
-.progress-fill {
-  height: 100%;
-  border-radius: 2px;
-  background: var(--reader-link, var(--app-primary));
-  transition: width 0.2s ease;
+  accent-color: var(--reader-link, var(--app-primary));
 }
 
 .progress-label {

@@ -1,10 +1,10 @@
 <template>
   <n-modal
     :show="show"
-    @update:show="$emit('update:show', $event)"
     :title="t('bookmarks.edit')"
     preset="card"
     style="width: 400px"
+    @update:show="$emit('update:show', $event)"
   >
     <div class="edit-dialog">
       <n-input
@@ -20,8 +20,15 @@
         class="edit-field"
       />
       <div class="edit-actions">
-        <n-button @click="$emit('update:show', false)">{{ t('common.cancel') }}</n-button>
-        <n-button type="primary" @click="save">{{ t('common.save') }}</n-button>
+        <n-button @click="$emit('update:show', false)">
+          {{ t('common.cancel') }}
+        </n-button>
+        <n-button
+          type="primary"
+          @click="save"
+        >
+          {{ t('common.save') }}
+        </n-button>
       </div>
     </div>
   </n-modal>

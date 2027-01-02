@@ -2,12 +2,12 @@
   <DefaultLayout>
     <div class="notes-page">
       <div class="page-header">
-        <h1>笔记</h1>
+        <h1>{{ tr('notes.title') }}</h1>
         <div class="header-actions">
           <n-select
             v-model:value="filterBookId"
             :options="bookOptions"
-            placeholder="全部书籍"
+            :placeholder="tr('bookmarks.filterAll')"
             clearable
             size="small"
             style="width: 200px"
@@ -19,7 +19,7 @@
             <template #icon>
               <n-icon><DownloadOutline /></n-icon>
             </template>
-            导出
+            {{ tr('notes.export') }}
           </n-button>
         </div>
       </div>
@@ -33,7 +33,7 @@
       <n-modal
         v-if="editingNote"
         :show="!!editingNote"
-        title="编辑笔记"
+        :title="tr('ui.editNote')"
         preset="card"
         style="width: 440px"
         @update:show="editingNote = null"
@@ -45,18 +45,18 @@
           <n-input
             v-model:value="editNoteText"
             type="textarea"
-            placeholder="添加批注..."
+            :placeholder="tr('ui.comment')"
             :rows="4"
           />
           <div class="edit-actions">
             <n-button @click="editingNote = null">
-              取消
+              {{ tr('common.cancel') }}
             </n-button>
             <n-button
               type="primary"
               @click="saveNote"
             >
-              保存
+              {{ tr('common.save') }}
             </n-button>
           </div>
         </div>
@@ -71,6 +71,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { ref, computed, onMounted } from 'vue'
 import { DownloadOutline } from '@vicons/ionicons5'
 import DefaultLayout from '@/layouts/DefaultLayout.vue'

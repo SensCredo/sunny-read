@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import { useDialog, useMessage } from 'naive-ui'
 import { useBookStore } from '@/stores/bookStore'
 
@@ -9,16 +10,16 @@ export function useDeleteBook() {
     const book = books.getBookById(id)
     if (!book) return
     dialog.warning({
-      title: '从书库删除书籍？',
-      content: '《' + book.title + '》的书签、笔记、进度和阅读统计也将被删除，无法恢复。原文件会保留。',
-      positiveText: '删除',
-      negativeText: '取消',
+      title: tr('ui.removeBook'),
+      content: tr('ui.removeHint', [book.title]),
+      positiveText: tr('common.delete'),
+      negativeText: tr('common.cancel'),
       async onPositiveClick() {
         try {
           await books.deleteBook(id)
           onDeleted?.()
         } catch {
-          message.error('删除失败，请稍后重试')
+          message.error(tr('ui.removeError'))
           return false
         }
       },

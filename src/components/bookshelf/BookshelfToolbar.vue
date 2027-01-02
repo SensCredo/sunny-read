@@ -3,30 +3,42 @@
     <div class="toolbar-left">
       <n-button-group>
         <n-button
+          :aria-label="tr('ui.grid')"
+          :aria-pressed="bookshelfStore.viewMode === 'grid'"
           :type="bookshelfStore.viewMode === 'grid' ? 'primary' : 'default'"
           size="small"
           @click="bookshelfStore.setViewMode('grid')"
         >
-          <template #icon><n-icon><GridOutline /></n-icon></template>
+          <template #icon>
+            <n-icon><GridOutline /></n-icon>
+          </template>
         </n-button>
         <n-button
+          :aria-label="tr('ui.list')"
+          :aria-pressed="bookshelfStore.viewMode === 'list'"
           :type="bookshelfStore.viewMode === 'list' ? 'primary' : 'default'"
           size="small"
           @click="bookshelfStore.setViewMode('list')"
         >
-          <template #icon><n-icon><ListOutline /></n-icon></template>
+          <template #icon>
+            <n-icon><ListOutline /></n-icon>
+          </template>
         </n-button>
         <n-button
+          :aria-label="tr('ui.card')"
+          :aria-pressed="bookshelfStore.viewMode === 'card'"
           :type="bookshelfStore.viewMode === 'card' ? 'primary' : 'default'"
           size="small"
           @click="bookshelfStore.setViewMode('card')"
         >
-          <template #icon><n-icon><AppsOutline /></n-icon></template>
+          <template #icon>
+            <n-icon><AppsOutline /></n-icon>
+          </template>
         </n-button>
       </n-button-group>
       <n-input
         v-model:value="searchText"
-        placeholder="搜索书籍..."
+        :placeholder="tr('bookshelf.search')"
         clearable
         round
         class="search-input"
@@ -36,7 +48,7 @@
           <n-icon><SearchOutline /></n-icon>
         </template>
       </n-input>
-      <span class="book-count">{{ bookStore.filteredBooks.length }} 本书</span>
+      <span class="book-count">{{ tr('ui.bookCount', [bookStore.filteredBooks.length]) }}</span>
     </div>
     <div class="toolbar-right">
       <n-select
@@ -46,15 +58,22 @@
         style="width: 140px"
         @update:value="onSortChange"
       />
-      <n-button type="primary" @click="$emit('import')">
-        <template #icon><n-icon><AddOutline /></n-icon></template>
-        导入
+      <n-button
+        type="primary"
+        @click="$emit('import')"
+      >
+        <template #icon>
+          <n-icon><AddOutline /></n-icon>
+        </template>
+        {{ tr('bookshelf.import') }}
       </n-button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/i18n'
+import { computed } from 'vue'
 import { ref } from 'vue'
 import { GridOutline, ListOutline, AppsOutline, SearchOutline, AddOutline } from '@vicons/ionicons5'
 import { useBookshelfStore } from '@/stores/bookshelfStore'
@@ -68,15 +87,15 @@ const bookStore = useBookStore()
 const searchText = ref(bookStore.searchQuery)
 const sortOption = ref(bookStore.currentSort.field + '-' + bookStore.currentSort.direction)
 
-const sortOptions = [
-  { label: '最近阅读', value: 'lastRead-desc' },
-  { label: '最早阅读', value: 'lastRead-asc' },
-  { label: '标题 A-Z', value: 'title-asc' },
-  { label: '标题 Z-A', value: 'title-desc' },
-  { label: '作者 A-Z', value: 'author-asc' },
-  { label: '最近导入', value: 'importDate-desc' },
-  { label: '阅读进度', value: 'progress-desc' },
-]
+const sortOptions = computed(() => [
+  { label: tr('ui.lastRead'), value: 'lastRead-desc' },
+  { label: tr('ui.oldest'), value: 'lastRead-asc' },
+  { label: tr('ui.titleAsc'), value: 'title-asc' },
+  { label: tr('ui.titleDesc'), value: 'title-desc' },
+  { label: tr('ui.authorAsc'), value: 'author-asc' },
+  { label: tr('ui.imported'), value: 'importDate-desc' },
+  { label: tr('ui.readProgress'), value: 'progress-desc' },
+])
 
 function onSortChange(val: string): void {
   const [field, direction] = val.split('-') as [SortField, SortDirection]
@@ -91,6 +110,7 @@ function onSearch(val: string): void {
 
 <style scoped>
 .toolbar {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -116,5 +136,10 @@ function onSearch(val: string): void {
   font-size: 13px;
   color: var(--app-text-secondary);
   white-space: nowrap;
+}
+@media (max-width: 1100px) {
+  .toolbar { padding: 10px 12px; gap: 8px; }
+  .toolbar-left { min-width: 0; flex-wrap: wrap; gap: 6px; }
+  .search-input { width: 168px; }
 }
 </style>

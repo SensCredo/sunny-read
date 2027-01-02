@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import type { App } from 'vue'
 import { useNotification } from 'naive-ui'
 
@@ -8,7 +9,7 @@ export function setupErrorHandler(app: App): void {
     try {
       const notification = useNotification()
       notification.error({
-        title: '发生错误',
+        title: tr('ui.error'),
         content: err instanceof Error ? err.message : String(err),
         duration: 5000,
       })
@@ -27,5 +28,5 @@ export function setupErrorHandler(app: App): void {
 export function getErrorMessage(error: unknown): string {
   if (error instanceof Error) return error.message
   if (typeof error === 'string') return error
-  return '发生未知错误'
+  return tr('ui.unknown')
 }

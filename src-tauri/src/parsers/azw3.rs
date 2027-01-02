@@ -710,24 +710,84 @@ mod tests {
     }
 
     fn test_file() -> PathBuf {
-        std::env::var("AZW3_TEST_FILE")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| PathBuf::from(r"D:\资料&文档\资料\epub\剑来.azw3"))
+        std::env::var_os("AZW3_TEST_FILE").expect("Set AZW3_TEST_FILE").into()
     }
+
+    // Entirely synthetic PalmDOC/MOBI records. No external text or image assets.
+    fn fixture() -> Vec<u8> {
+        let text = r#"<h1>Sky</h1><h2>Cloud</h2><p>浮云</p><img src="sky.png"/>"#;
+        let mut header = vec![0u8; 16 + 232];
+        header[..2].copy_from_slice(&2u16.to_be_bytes());
+        header[4..8].copy_from_slice(&(text.len() as u32).to_be_bytes());
+        header[8..10].copy_from_slice(&1u16.to_be_bytes());
+        header[10..12].copy_from_slice(&4096u16.to_be_bytes());
+        header[16..20].copy_from_slice(b"MOBI");
+        header[20..24].copy_from_slice(&232u32.to_be_bytes());
+        header[28..32].copy_from_slice(&65001u32.to_be_bytes());
+        header[36..40].copy_from_slice(&8u32.to_be_bytes());
+        header[108..112].copy_from_slice(&2u32.to_be_bytes());
+        header[144..148].copy_from_slice(&64u32.to_be_bytes());
+        let mut exth = Vec::new();
+        for (id, value) in [(503u32, "Sky"), (100, "Sunny"), (128, "sky.png")] {
+            exth.extend(id.to_be_bytes());
+            exth.extend((8 + value.len() as u32).to_be_bytes());
+            exth.extend(value.as_bytes());
+        }
+        header.extend(b"EXTH");
+        header.extend((12 + exth.len() as u32).to_be_bytes());
+        header.extend(3u32.to_be_bytes());
+        header.extend(exth);
+
+        let mut body = Vec::new();
+        for literal in text.as_bytes().chunks(8) {
+            body.push(literal.len() as u8);
+            body.extend(literal);
+        }
+        let mut image = std::io::Cursor::new(Vec::new());
+        image::RgbImage::new(2, 2).write_to(&mut image, image::ImageFormat::Png).unwrap();
+        let mut data = vec![0u8; 78 + 3 * 8 + 2];
+        data[60..68].copy_from_slice(b"BOOKMOBI");
+        data[76..78].copy_from_slice(&3u16.to_be_bytes());
+        for (i, record) in [header, body, image.into_inner()].into_iter().enumerate() {
+            let at = 78 + 8 * i;
+            let offset = data.len() as u32;
+            data[at..at + 4].copy_from_slice(&offset.to_be_bytes());
+            data.extend(record);
+        }
+        data
+    }
+
     #[test]
+    fn synthetic_azw3_round_trip() {
+        let path = std::env::temp_dir().join(format!("{}.azw3", uuid::Uuid::new_v4()));
+        let data = fixture();
+        assert!(data.len() < 1024);
+        fs::write(&path, data).unwrap();
+        let meta = Azw3Parser::parse(&path).unwrap();
+        let mut images = limits::Images::default();
+        let content = Azw3Parser::read_chapter(
+            &path, &meta.chapters[1].href, Some(&mut images),
+        ).unwrap();
+        let cover = Azw3Parser::extract_cover(&path).unwrap();
+        fs::remove_file(path).unwrap();
+        assert_eq!(meta.title, "Sky");
+        assert_eq!(meta.author, "Sunny");
+        assert_eq!(meta.chapters.len(), 2);
+        assert_eq!(meta.chapters[1].parent_id.as_ref(), Some(&meta.chapters[0].id));
+        assert!(content.contains("浮云") && content.contains("sunny-image-0"));
+        assert_eq!(images.urls, vec![cover.clone()]);
+        assert!(cover.starts_with("data:image/png;base64,"));
+    }
+
+    #[test]
+    #[ignore = "requires AZW3_TEST_FILE and AZW3_REF_BIN"]
     fn decompress_matches_reference() {
         // Reference: per-record PalmDOC decompression truncated to rec_size
         // (produced with the Python `mobi` library + truncation); unlike the
         // raw pip output this reproduces the original rawml, which is valid
         // UTF-8 throughout and matches the declared text_len.
-        let ref_path = std::env::var("AZW3_REF_BIN").map(PathBuf::from).unwrap_or_else(|_| {
-            PathBuf::from(r"C:\Users\Zhi\AppData\Local\Temp\opencode\per_trunc.bin")
-        });
+        let ref_path = std::env::var_os("AZW3_REF_BIN").expect("Set AZW3_REF_BIN");
         let path = test_file();
-        if !path.exists() || !ref_path.exists() {
-            eprintln!("skipping: test files not present");
-            return;
-        }
         let data = fs::read(&path).unwrap();
         let pdb = PdbFile::parse(&data).unwrap();
         let record0 = pdb.record(&data, 0).unwrap();
@@ -798,12 +858,9 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires AZW3_TEST_FILE (long reference book)"]
     fn parse_real_azw3() {
         let path = test_file();
-        if !path.exists() {
-            eprintln!("skipping: test file not found: {}", path.display());
-            return;
-        }
         let meta = Azw3Parser::parse(&path).expect("parse should succeed");
         assert_eq!(meta.format, "azw3");
         assert!(!meta.title.is_empty(), "title from EXTH 503");
@@ -823,12 +880,9 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires AZW3_TEST_FILE (long reference book)"]
     fn read_chapter_real_azw3() {
         let path = test_file();
-        if !path.exists() {
-            eprintln!("skipping: test file not found: {}", path.display());
-            return;
-        }
         let meta = Azw3Parser::parse(&path).unwrap();
         let ch = &meta.chapters[10];
         let content = Azw3Parser::read_chapter(&path, &ch.href, Some(&mut limits::Images::default())).unwrap();
@@ -846,12 +900,9 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires AZW3_TEST_FILE (long reference book)"]
     fn cover_real_azw3() {
         let path = test_file();
-        if !path.exists() {
-            eprintln!("skipping: test file not found: {}", path.display());
-            return;
-        }
         let cover = Azw3Parser::extract_cover(&path).unwrap();
         if !cover.is_empty() {
             assert!(cover.starts_with("data:image/"));

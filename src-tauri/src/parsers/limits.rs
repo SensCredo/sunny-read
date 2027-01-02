@@ -146,17 +146,31 @@ pub fn cover(bytes: &[u8]) -> Result<String, String> {
     Ok(format!("data:{mime};base64,{}", B64.encode(bytes)))
 }
 
-pub fn valid_cover(value: &str) -> bool {
-    let Some((header, encoded)) = value.split_once(',') else {
-        return false;
-    };
+pub fn thumbnail(value: &str) -> Option<String> {
+    use image::{codecs::jpeg::JpegEncoder, ImageReader, Limits};
+    let (header, encoded) = value.split_once(',')?;
     if encoded.len() > IMAGE.div_ceil(3) * 4 {
-        return false;
+        return None;
     }
-    let Ok(bytes) = B64.decode(encoded) else {
-        return false;
-    };
-    inspect(&bytes).is_ok_and(|(mime, _)| header == format!("data:{mime};base64"))
+    let bytes = B64.decode(encoded).ok()?;
+    let (mime, _) = inspect(&bytes).ok()?;
+    if header != format!("data:{mime};base64") {
+        return None;
+    }
+    let mut reader = ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(8192);
+    limits.max_image_height = Some(8192);
+    limits.max_alloc = Some(128 * MIB as u64);
+    reader.limits(limits);
+    let image = reader.decode().ok()?.thumbnail(280, 400).to_rgb8();
+    let mut small = Vec::new();
+    JpegEncoder::new_with_quality(&mut small, 82)
+        .encode_image(&image)
+        .ok()?;
+    Some(format!("data:image/jpeg;base64,{}", B64.encode(small)))
 }
 
 #[derive(Default)]
@@ -278,7 +292,18 @@ mod tests {
     fn image_bounds_apply_to_files_inline_images_and_repeated_references() {
         let png = B64.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aB9sAAAAASUVORK5CYII=").unwrap();
         let url = cover(&png).unwrap();
-        assert!(valid_cover(&url));
+        assert!(thumbnail("bad").is_none());
+        let mut valid = Vec::new();
+        image::RgbImage::new(600, 800)
+            .write_to(
+                &mut std::io::Cursor::new(&mut valid),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        let small = thumbnail(&cover(&valid).unwrap()).unwrap();
+        let size =
+            imagesize::blob_size(&B64.decode(small.split_once(',').unwrap().1).unwrap()).unwrap();
+        assert!(size.width <= 280 && size.height <= 400);
         let mut images = Images::default();
         assert_eq!(
             images

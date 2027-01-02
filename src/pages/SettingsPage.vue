@@ -18,28 +18,30 @@
       >
         <n-tab-pane
           name="reading"
-          tab="阅读"
+          :tab="tr('settings.reading')"
         >
           <div class="settings-section">
             <div class="setting-row">
               <label>{{ $t('settings.defaultTheme') }}</label>
               <div class="theme-select-row">
-                <div
+                <button
                   v-for="t in themes"
                   :key="t.value"
+                  :aria-pressed="defaultTheme === t.value"
                   class="theme-chip"
                   :class="{ active: defaultTheme === t.value }"
                   :style="{ background: t.bg, color: t.text }"
                   @click="defaultTheme = t.value"
                 >
                   {{ t.label }}
-                </div>
+                </button>
               </div>
             </div>
             <div class="setting-row">
               <label>{{ $t('settings.defaultFontSize') }}</label>
               <n-slider
                 v-model:value="defaultFontSize"
+                :aria-label="tr('settings.defaultFontSize')"
                 :min="12"
                 :max="32"
                 :step="1"
@@ -60,6 +62,7 @@
               <label>{{ $t('settings.defaultLineHeight') }}</label>
               <n-slider
                 v-model:value="defaultLineHeight"
+                :aria-label="tr('settings.defaultLineHeight')"
                 :min="1.2"
                 :max="3.0"
                 :step="0.1"
@@ -83,7 +86,7 @@
 
         <n-tab-pane
           name="appearance"
-          tab="外观"
+          :tab="tr('settings.appearance')"
         >
           <div class="settings-section">
             <div class="setting-row">
@@ -96,16 +99,16 @@
               />
             </div>
             <div class="setting-row">
-              <label>应用主题</label>
+              <label>{{ tr('ui.theme') }}</label>
               <n-radio-group v-model:value="appTheme">
                 <n-radio value="light">
-                  明亮
+                  {{ tr('ui.light') }}
                 </n-radio>
                 <n-radio value="dark">
-                  深色
+                  {{ tr('ui.dark') }}
                 </n-radio>
                 <n-radio value="system">
-                  跟随系统
+                  {{ tr('ui.auto') }}
                 </n-radio>
               </n-radio-group>
             </div>
@@ -114,32 +117,32 @@
 
         <n-tab-pane
           name="data"
-          tab="数据"
+          :tab="tr('settings.data')"
         >
           <div class="settings-section">
             <div class="setting-row">
-              <label>完整书库备份</label>
+              <label>{{ tr('ui.backup') }}</label>
               <n-button
                 :disabled="busy"
                 @click="backup(false)"
               >
-                导出备份
+                {{ tr('ui.exportBackup') }}
               </n-button>
               <n-button
                 :disabled="busy"
                 @click="backup(true)"
               >
-                预览并恢复
+                {{ tr('ui.restore') }}
               </n-button>
             </div>
-            <p>包含书目、路径、目录、封面、分类、书签、笔记、统计、进度和偏好。原书文件需另存。备份为明文 JSON，请妥善保管。</p>
+            <p>{{ tr('ui.backupHint') }}</p>
             <div class="setting-row">
               <label>{{ $t('settings.exportData') }}</label>
               <n-button
                 secondary
                 @click="exportData"
               >
-                导出
+                {{ tr('notes.export') }}
               </n-button>
             </div>
             <div class="setting-row">
@@ -157,17 +160,17 @@
 
         <n-tab-pane
           name="about"
-          tab="关于"
+          :tab="tr('settings.about')"
         >
           <div class="settings-section">
             <div class="about-info">
-              <h3>Sunny Read</h3>
+              <h3>{{ tr('app.name') }}</h3>
               <p class="about-subtitle">
-                桑葚阅读
+                {{ tr('app.subtitle') }}
               </p>
-              <p>版本 0.1.0</p>
+              <p>{{ tr('ui.version') }}</p>
               <p class="about-desc">
-                一款现代化、隐私优先的本地电子书阅读器
+                {{ tr('ui.about') }}
               </p>
               <p class="about-tech">
                 Tauri 2.x · Vue 3 · Naive UI · Rust
@@ -181,6 +184,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { useDialog, useMessage } from 'naive-ui'
 import { invoke } from '@tauri-apps/api/core'
 import { getDb } from '@/db'
@@ -222,24 +226,24 @@ const appTheme = computed({
   set: (value: AppTheme) => themeStore.setAppTheme(value),
 })
 
-const themes = [
-  { value: 'light' as ReaderTheme, label: '明亮', bg: '#ffffff', text: '#333' },
-  { value: 'dark' as ReaderTheme, label: '深色', bg: '#1e1e2e', text: '#cdd6f4' },
-  { value: 'sepia' as ReaderTheme, label: '羊皮纸', bg: '#f4ecd8', text: '#5b4636' },
-  { value: 'eyeCare' as ReaderTheme, label: '护眼', bg: '#cce8cf', text: '#333' },
-  { value: 'ink' as ReaderTheme, label: '墨水屏', bg: '#fff', text: '#000' },
-]
+const themes = computed(() => [
+  { value: 'light' as ReaderTheme, label: tr('ui.light'), bg: '#ffffff', text: '#333' },
+  { value: 'dark' as ReaderTheme, label: tr('ui.dark'), bg: '#1e1e2e', text: '#cdd6f4' },
+  { value: 'sepia' as ReaderTheme, label: tr('ui.sepia'), bg: '#f4ecd8', text: '#5b4636' },
+  { value: 'eyeCare' as ReaderTheme, label: tr('ui.green'), bg: '#cce8cf', text: '#333' },
+  { value: 'ink' as ReaderTheme, label: tr('ui.ink'), bg: '#fff', text: '#000' },
+])
 
-const fontOptions = [
-  { label: '系统默认', value: 'system' },
-  { label: '宋体', value: 'songti' },
-  { label: '黑体', value: 'heiti' },
-  { label: '楷体', value: 'kaiti' },
-  { label: '圆体', value: 'yuanti' },
-  { label: '衬线体', value: 'serif' },
-  { label: '无衬线体', value: 'sans-serif' },
-  { label: '等宽字体', value: 'mono' },
-]
+const fontOptions = computed(() => [
+  { label: tr('ui.system'), value: 'system' },
+  { label: tr('ui.song'), value: 'songti' },
+  { label: tr('ui.hei'), value: 'heiti' },
+  { label: tr('ui.kai'), value: 'kaiti' },
+  { label: tr('ui.round'), value: 'yuanti' },
+  { label: tr('ui.serif'), value: 'serif' },
+  { label: tr('ui.sans'), value: 'sans-serif' },
+  { label: tr('ui.mono'), value: 'mono' },
+])
 
 const languageOptions = [
   { label: '中文（简体）', value: 'zh-CN' },
@@ -257,7 +261,7 @@ async function backup(restoreFile: boolean) {
       restoreFile, language: locale.value, theme: themeStore.appTheme,
     })
     if (!data) return
-    if (!restoreFile) { message.success('备份已保存'); return }
+    if (!restoreFile) { message.success(tr('ui.backedUp')); return }
     if (['light', 'dark', 'system'].includes(data.theme)) localStorage.setItem('app-theme', data.theme)
     if (['en', 'zh-CN'].includes(data.language)) localStorage.setItem('app-language', data.language)
     location.reload()
@@ -269,7 +273,7 @@ async function exportData(): Promise<void> {
   busy.value = true
   const content = JSON.stringify({ settings: settingsStore.settings }, null, 2)
   try {
-    if (await invoke<boolean>('export_text', { extension: 'json', content, preferences: true })) message.success('阅读设置已导出')
+    if (await invoke<boolean>('export_text', { extension: 'json', content, preferences: true })) message.success(tr('ui.preferencesSaved'))
   } catch (e) {
     message.error(String(e))
   } finally { busy.value = false }
@@ -277,10 +281,10 @@ async function exportData(): Promise<void> {
 
 function confirmReset(): void {
   dialog.warning({
-    title: '恢复默认阅读设置',
-    content: '将恢复字体、主题、阅读模式和页边距。书籍、笔记和阅读记录均保留。',
-    positiveText: '恢复默认',
-    negativeText: '取消',
+    title: tr('settings.resetDb'),
+    content: tr('ui.resetHint'),
+    positiveText: tr('ui.reset'),
+    negativeText: tr('common.cancel'),
     onPositiveClick: () => settingsStore.resetDefaults(),
   })
 }
@@ -293,7 +297,7 @@ function confirmReset(): void {
 .setting-row { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
 .setting-row label { font-size: 14px; color: var(--app-text); min-width: 120px; }
 .setting-value { font-size: 13px; color: var(--app-text-secondary); min-width: 40px; }
-.theme-select-row { display: flex; gap: 8px; }
+.theme-select-row { flex-wrap: wrap; display: flex; gap: 8px; }
 .theme-chip { padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 12px; border: 2px solid transparent; }
 .theme-chip.active { border-color: var(--app-primary); }
 .about-info { text-align: center; padding: 24px; }

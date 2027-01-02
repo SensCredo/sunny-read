@@ -12,6 +12,8 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/i18n'
+import { computed } from 'vue'
 import { h } from 'vue'
 import { NIcon } from 'naive-ui'
 import {
@@ -39,15 +41,15 @@ function renderIcon(icon: typeof EyeOutline) {
   return () => h(NIcon, null, { default: () => h(icon) })
 }
 
-const menuOptions = [
-  { label: '开始阅读', key: 'open', icon: renderIcon(EyeOutline) },
-  { label: '查看详情', key: 'edit', icon: renderIcon(PencilOutline) },
+const menuOptions = computed(() => [
+  { label: tr('ui.open'), key: 'open', icon: renderIcon(EyeOutline) },
+  { label: tr('ui.details'), key: 'edit', icon: renderIcon(PencilOutline) },
   { type: 'divider' as const, key: 'd1' },
-  { label: '标记为已读', key: 'mark-finished', icon: renderIcon(CheckmarkCircleOutline) },
-  { label: '标记为未读', key: 'mark-unread', icon: renderIcon(StarOutline) },
+  { label: tr('ui.markRead'), key: 'mark-finished', icon: renderIcon(CheckmarkCircleOutline) },
+  { label: tr('ui.markUnread'), key: 'mark-unread', icon: renderIcon(StarOutline) },
   { type: 'divider' as const, key: 'd2' },
-  { label: '删除', key: 'delete', icon: renderIcon(TrashOutline) },
-]
+  { label: tr('common.delete'), key: 'delete', icon: renderIcon(TrashOutline) },
+])
 
 function handleSelect(key: string): void {
   switch (key) {

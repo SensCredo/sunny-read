@@ -8,7 +8,7 @@
     @update:show="readerStore.sidebarOpen = $event"
   >
     <n-drawer-content
-      title="导航"
+      :title="tr('ui.navigation')"
       closable
     >
       <n-tabs
@@ -18,19 +18,19 @@
       >
         <n-tab-pane
           name="toc"
-          tab="目录"
+          :tab="tr('reader.toc')"
         >
           <TocPanel />
         </n-tab-pane>
         <n-tab-pane
           name="search"
-          tab="搜索"
+          :tab="tr('reader.search')"
         >
           <SearchPanel />
         </n-tab-pane>
         <n-tab-pane
           name="bookmarks"
-          tab="书签"
+          :tab="tr('bookmarks.title')"
         >
           <BookmarkPanel />
         </n-tab-pane>
@@ -40,6 +40,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { useReaderStore } from '@/stores/readerStore'
 import TocPanel from './TocPanel.vue'
 import SearchPanel from './SearchPanel.vue'

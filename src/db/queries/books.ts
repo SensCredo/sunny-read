@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import type { Database } from '@/db'
 import type { Book } from '@/types'
 import { invoke } from '@tauri-apps/api/core'
@@ -14,7 +15,7 @@ export async function getBookById(db: Database, id: string): Promise<Book | null
 export async function importBook(db: Database, filePath: string): Promise<Book> {
   const id = await invoke<string>('import_book', { filePath })
   const book = await getBookById(db, id)
-  if (!book) throw new Error('无法读取导入的书籍')
+  if (!book) throw new Error(tr('ui.importError'))
   return book
 }
 

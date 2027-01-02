@@ -1,7 +1,12 @@
 <template>
   <div class="loading-spinner">
     <n-spin :show="true" />
-    <p v-if="message" class="loading-message">{{ message }}</p>
+    <p
+      v-if="message"
+      class="loading-message"
+    >
+      {{ message }}
+    </p>
   </div>
 </template>
 

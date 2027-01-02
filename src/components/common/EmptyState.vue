@@ -1,11 +1,24 @@
 <template>
   <div class="empty-state">
-    <n-icon size="64" color="var(--app-text-secondary)">
+    <n-icon
+      size="64"
+      color="var(--app-text-secondary)"
+    >
       <BookOutline />
     </n-icon>
-    <h3 class="empty-message">{{ message }}</h3>
-    <p v-if="description" class="empty-description">{{ description }}</p>
-    <div v-if="$slots.default" class="empty-action">
+    <h3 class="empty-message">
+      {{ message }}
+    </h3>
+    <p
+      v-if="description"
+      class="empty-description"
+    >
+      {{ description }}
+    </p>
+    <div
+      v-if="$slots.default"
+      class="empty-action"
+    >
       <slot />
     </div>
   </div>

@@ -4,7 +4,7 @@
       text
       @click="edit()"
     >
-      ＋ 新建分类
+      ＋ {{ tr('ui.newGroup') }}
     </n-button>
     <div
       v-for="item in categories"
@@ -22,7 +22,7 @@
         text
         @click="edit(item)"
       >
-        管理
+        {{ tr('ui.manage') }}
       </n-button>
     </div>
     <n-button
@@ -30,25 +30,25 @@
       text
       @click="books.group = ''"
     >
-      清除分类筛选
+      {{ tr('ui.clearFilter') }}
     </n-button>
     <n-modal
       v-model:show="visible"
       preset="card"
-      title="管理分类"
+      :title="tr('ui.groups')"
       style="width: 460px"
     >
       <n-space vertical>
         <n-input
           v-model:value="name"
-          placeholder="分类名称"
+          :placeholder="tr('ui.groupName')"
           :maxlength="50"
         />
         <n-select
           v-model:value="selected"
           multiple
           filterable
-          placeholder="选择要归入的书籍"
+          :placeholder="tr('ui.chooseBooks')"
           :options="options"
         />
         <n-space>
@@ -58,7 +58,7 @@
             :disabled="!name.trim()"
             @click="save(false)"
           >
-            保存
+            {{ tr('common.save') }}
           </n-button>
           <n-popconfirm
             v-if="id"
@@ -69,10 +69,10 @@
                 type="error"
                 :disabled="busy"
               >
-                删除分类
+                {{ tr('ui.deleteGroup') }}
               </n-button>
             </template>
-            仅删除分类，保留书籍
+            {{ tr('ui.keepBooks') }}
           </n-popconfirm>
         </n-space>
       </n-space>
@@ -80,6 +80,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onMounted, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import { invoke } from '@tauri-apps/api/core'
@@ -117,7 +118,7 @@ async function save(remove: boolean) {
     else await invoke('assign', { category: id.value || crypto.randomUUID(), name: name.value.trim(), books: selected.value })
     await load()
     visible.value = false
-  } catch (e) { message.error('请检查分类名是否重复。' + String(e)) }
+  } catch (e) { message.error(tr('ui.duplicateGroup') + String(e)) }
   finally { busy.value = false }
 }
 </script>

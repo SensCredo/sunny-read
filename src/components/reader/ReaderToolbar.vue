@@ -1,43 +1,110 @@
 <template>
-  <div class="reader-toolbar" :class="{ hidden: !visible && !pinned }">
+  <div
+    class="reader-toolbar"
+    :class="{ hidden: !visible && !pinned }"
+  >
     <div class="toolbar-left">
-      <n-button text class="chrome-btn" title="返回书架" @click="goBack">
-        <template #icon><n-icon><ArrowBackOutline /></n-icon></template>
+      <n-button
+        text
+        class="chrome-btn"
+        :aria-label="tr('reader.back')"
+        :title="tr('reader.back')"
+        @click="goBack"
+      >
+        <template #icon>
+          <n-icon><ArrowBackOutline /></n-icon>
+        </template>
       </n-button>
-      <n-button v-if="readerStore.returnPoint" size="tiny" @click="returnFromLink">返回原文</n-button>
-      <span class="toolbar-title">{{ readerStore.currentBook?.title || '阅读' }}</span>
-      <span v-if="readerStore.currentChapter" class="chapter-label">
+      <n-button
+        v-if="readerStore.returnPoint"
+        size="tiny"
+        @click="returnFromLink"
+      >
+        {{ tr('ui.return') }}
+      </n-button>
+      <span class="toolbar-title">{{ readerStore.currentBook?.title || tr('settings.reading') }}</span>
+      <span
+        v-if="readerStore.currentChapter"
+        class="chapter-label"
+      >
         {{ readerStore.currentChapter.title }}
       </span>
     </div>
     <div class="toolbar-center">
-      <n-button v-if="readerStore.markdown" size="tiny" @click="toggleMarkdown">
-        {{ readerStore.rawMarkdown ? '排版' : '纯文本' }}
+      <n-button
+        v-if="readerStore.markdown"
+        size="tiny"
+        @click="toggleMarkdown"
+      >
+        {{ readerStore.rawMarkdown ? tr('ui.formatted') : tr('ui.plain') }}
       </n-button>
       <n-button-group size="tiny">
-        <n-button :type="readerStore.settings.readingMode === 'scroll' ? 'primary' : 'default'" @click="readerStore.updateSettings({ readingMode: 'scroll' })">滚动</n-button>
-        <n-button :type="readerStore.settings.readingMode === 'paginated' ? 'primary' : 'default'" @click="readerStore.updateSettings({ readingMode: 'paginated' })">翻页</n-button>
+        <n-button
+          :type="readerStore.settings.readingMode === 'scroll' ? 'primary' : 'default'"
+          @click="readerStore.updateSettings({ readingMode: 'scroll' })"
+        >
+          {{ tr('settings.scroll') }}
+        </n-button>
+        <n-button
+          :type="readerStore.settings.readingMode === 'paginated' ? 'primary' : 'default'"
+          @click="readerStore.updateSettings({ readingMode: 'paginated' })"
+        >
+          {{ tr('settings.paginated') }}
+        </n-button>
       </n-button-group>
     </div>
     <div class="toolbar-right">
-      <n-button text class="chrome-btn" @click="quickAddBookmark" title="添加书签 (Ctrl+D)">
-        <template #icon><n-icon><AddCircleOutline /></n-icon></template>
+      <n-button
+        text
+        class="chrome-btn"
+        :aria-label="tr('ui.bookmarkKey')"
+        :title="tr('ui.bookmarkKey')"
+        @click="quickAddBookmark"
+      >
+        <template #icon>
+          <n-icon><AddCircleOutline /></n-icon>
+        </template>
       </n-button>
-      <n-button text class="chrome-btn" @click="readerStore.toggleSidebar('toc')" title="目录 (Ctrl+T)">
-        <template #icon><n-icon><ListOutline /></n-icon></template>
+      <n-button
+        text
+        class="chrome-btn"
+        :aria-label="tr('ui.tocKey')"
+        :title="tr('ui.tocKey')"
+        @click="readerStore.toggleSidebar('toc')"
+      >
+        <template #icon>
+          <n-icon><ListOutline /></n-icon>
+        </template>
       </n-button>
-      <n-button text class="chrome-btn" @click="readerStore.toggleSidebar('search')" title="搜索 (Ctrl+F)">
-        <template #icon><n-icon><SearchOutline /></n-icon></template>
+      <n-button
+        text
+        class="chrome-btn"
+        :aria-label="tr('ui.searchKey')"
+        :title="tr('ui.searchKey')"
+        @click="readerStore.toggleSidebar('search')"
+      >
+        <template #icon>
+          <n-icon><SearchOutline /></n-icon>
+        </template>
       </n-button>
-      <n-button text class="chrome-btn" @click="readerStore.toggleSidebar('bookmarks')" title="书签 (Ctrl+B)">
-        <template #icon><n-icon><BookmarkOutline /></n-icon></template>
+      <n-button
+        text
+        class="chrome-btn"
+        :aria-label="tr('ui.bookmarksKey')"
+        :title="tr('ui.bookmarksKey')"
+        @click="readerStore.toggleSidebar('bookmarks')"
+      >
+        <template #icon>
+          <n-icon><BookmarkOutline /></n-icon>
+        </template>
       </n-button>
-      <ReaderSettings />
+      <ReaderSettings @update:show="pinned = $event" />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowBackOutline, ListOutline, SearchOutline, BookmarkOutline, AddCircleOutline } from '@vicons/ionicons5'
@@ -88,7 +155,7 @@ function goBack(): void {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
-.reader-toolbar.hidden {
+.reader-toolbar.hidden:not(:focus-within) {
   opacity: 0;
   transform: translateY(-100%);
   pointer-events: none;
@@ -97,7 +164,8 @@ function goBack(): void {
   display: flex; align-items: center; gap: 4px;
   min-width: 0;
 }
-.toolbar-left { flex: 1; }
+.toolbar-left { flex: 1; min-width: 0; }
+@media (max-width: 960px) { .toolbar-left .chapter-label { display: none; } }
 .toolbar-right { flex: 1; justify-content: flex-end; }
 .toolbar-center {
   display: flex; align-items: center; justify-content: center;

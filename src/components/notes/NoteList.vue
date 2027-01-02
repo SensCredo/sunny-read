@@ -1,7 +1,17 @@
 <template>
   <div class="note-list">
-    <div v-if="loading" class="center-hint">加载中...</div>
-    <div v-else-if="notes.length === 0" class="center-hint">暂无笔记</div>
+    <div
+      v-if="loading"
+      class="center-hint"
+    >
+      {{ tr('common.loading') }}
+    </div>
+    <div
+      v-else-if="notes.length === 0"
+      class="center-hint"
+    >
+      {{ tr('notes.empty') }}
+    </div>
     <NoteCard
       v-for="note in notes"
       :key="note.id"
@@ -13,6 +23,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed } from 'vue'
 import type { Highlight } from '@/types'
 import NoteCard from './NoteCard.vue'

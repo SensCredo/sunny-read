@@ -11,11 +11,12 @@
       v-if="retry"
       @click="retry()"
     >
-      重试
+      {{ tr('ui.retry') }}
     </n-button>
   </n-alert>
 </template>
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { problem, retry } from '@/utils/storageNotice'
 </script>
 <style scoped>

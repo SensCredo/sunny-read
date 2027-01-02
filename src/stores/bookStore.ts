@@ -1,3 +1,5 @@
+import { tr } from '@/i18n'
+import { invoke } from '@tauri-apps/api/core'
 import { report } from '@/utils/storageNotice'
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
@@ -5,6 +7,8 @@ import type { Book, SortOptions, BooksFilter } from '@/types'
 import { getDb } from '@/db'
 import * as bookQueries from '@/db/queries/books'
 
+interface Candidate { path: string; error?: string }
+export interface ImportResult extends Candidate { state: 'pending' | 'running' | 'done' | 'failed' | 'cancelled' }
 export const useBookStore = defineStore('book', () => {
   const books = ref<Book[]>([])
   const loading = ref(false)
@@ -63,21 +67,21 @@ export const useBookStore = defineStore('book', () => {
       // 书库、笔记、统计共用完整集合，筛选只作用于 filteredBooks。
       books.value = await bookQueries.getAllBooks(db)
     } catch (e) {
-      loadError.value = String(e) || '无法连接本地数据库'
+      loadError.value = String(e) || tr('ui.db')
     } finally { loading.value = false }
   }
 
   const importingPaths = new Set<string>()
   async function importBook(filePath: string): Promise<Book | null> {
     if (importingPaths.has(filePath)) {
-      lastImportError.value = '此文件正在导入'
+      lastImportError.value = tr('ui.busy')
       return null
     }
     importingPaths.add(filePath)
     try {
       const db = await getDb()
       const book = await bookQueries.importBook(db, filePath)
-      books.value.unshift(book)
+      if (!getBookById(book.id)) books.value.unshift(book)
       return book
     } catch (e) {
       const msg = String(e)
@@ -87,12 +91,79 @@ export const useBookStore = defineStore('book', () => {
     } finally { importingPaths.delete(filePath) }
   }
 
-  async function importBatch(paths: string[]): Promise<number> {
+  const results = ref<ImportResult[]>([])
+  const summary = ref({ done: 0, failed: 0 })
+  const cancelled = ref(false)
+  const scanning = ref(false)
+  let job = 0
+
+  function cancelImport() {
+    if (!importing.value || cancelled.value) return
+    cancelled.value = true
+    if (scanning.value) void invoke('cancel_import', { job }).catch(() => {})
+  }
+
+  async function importBatch(paths: string[], retry = false): Promise<number> {
+    if (importing.value || !paths.length) return 0
+    importing.value = true
+    cancelled.value = false
+    scanning.value = true
+    job = Math.max(job + 1, Date.now())
     lastImportError.value = ''
-    importing.value = true; importProgress.value = { current: 0, total: paths.length }
+    const selected = new Set(paths)
+    const previous = retry ? results.value.filter(r => r.state === 'done' || !selected.has(r.path)) : []
+    results.value = previous
+    summary.value = { done: previous.filter(r => r.state === 'done').length, failed: previous.filter(r => r.state === 'failed').length }
+    importProgress.value = { current: 0, total: 0 }
     let count = 0
-    for (const path of paths) { if (await importBook(path)) count++; importProgress.value.current++ }
-    importing.value = false; return count
+    try {
+      let items: Candidate[]
+      try {
+        items = await invoke<Candidate[]>('plan_import', { paths, job })
+      } catch (e) {
+        items = paths.map(path => ({ path, error: String(e) }))
+      }
+      scanning.value = false
+      if (cancelled.value) {
+        results.value = [...previous, ...Array.from(selected, path => ({ path, state: 'cancelled' as const }))]
+        return 0
+      }
+      const known = new Set(previous.map(r => r.path))
+      const work: ImportResult[] = []
+      for (const item of items) {
+        if (known.has(item.path)) continue
+        known.add(item.path)
+        work.push({ ...item, state: item.error ? 'failed' : 'pending' })
+      }
+      results.value = [...previous, ...work]
+      importProgress.value.total = work.length
+      for (let i = previous.length; i < results.value.length; i++) {
+        const item = results.value[i]
+        if (item.error) lastImportError.value = item.error
+        else if (cancelled.value) { item.state = 'cancelled'; continue }
+        else {
+          item.state = 'running'
+          if (await importBook(item.path)) {
+            item.state = 'done'
+            summary.value.done++
+            count++
+          } else {
+            item.error = lastImportError.value
+            item.state = 'failed'
+          }
+        }
+        if (item.state === 'failed') summary.value.failed++
+        importProgress.value.current++
+      }
+      return count
+    } finally {
+      importing.value = false
+      scanning.value = false
+    }
+  }
+
+  function retryImports() {
+    return importBatch(results.value.filter(r => r.state === 'failed' || r.state === 'cancelled').map(r => r.path), true)
   }
 
   async function deleteBook(id: string): Promise<void> {
@@ -106,12 +177,12 @@ export const useBookStore = defineStore('book', () => {
       const db = await getDb(); await bookQueries.updateBook(db, id, partial)
       const idx = books.value.findIndex(b => b.id === id)
       if (idx >= 0) books.value[idx] = { ...books.value[idx], ...partial }
-    } catch (e) { report('书籍信息保存失败', e, () => updateBookMeta(id, partial)) }
+    } catch (e) { report(tr('ui.metadataError'), e, () => updateBookMeta(id, partial)) }
   }
 
   function setSort(field: SortOptions['field'], direction: SortOptions['direction']): void { currentSort.value = { field, direction } }
   function setFilter(filter: BooksFilter): void { currentFilter.value = filter }
   function setSearchQuery(query: string): void { searchQuery.value = query }
 
-  return { group, assignments, books, loading, loadError, importing, importProgress, lastImportError, currentFilter, currentSort, searchQuery, filteredBooks, recentBooks, getBookById, loadBooks, importBook, importBatch, deleteBook, updateBookMeta, setSort, setFilter, setSearchQuery }
+  return { summary, results, scanning, cancelled, cancelImport, retryImports, group, assignments, books, loading, loadError, importing, importProgress, lastImportError, currentFilter, currentSort, searchQuery, filteredBooks, recentBooks, getBookById, loadBooks, importBook, importBatch, deleteBook, updateBookMeta, setSort, setFilter, setSearchQuery }
 })

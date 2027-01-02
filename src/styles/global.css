@@ -51,3 +51,28 @@ html, body, #app {
 ::-webkit-scrollbar-track {
   background: var(--app-scrollbar-track);
 }
+
+:focus-visible {
+  outline: 2px solid var(--app-primary) !important;
+  outline-offset: -2px;
+}
+
+.nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 10px;
+  border: none;
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+}
+.nav-item:hover { background: var(--app-sidebar-hover); }
+.nav-item[aria-current], .nav-item[aria-pressed=true] {
+  background: color-mix(in srgb, var(--app-primary) 13%, transparent);
+  color: var(--app-primary);
+}

@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from 'vitest'
-import { createApp, h, ref } from 'vue'
+import { createApp, h, ref, type Component } from 'vue'
 import MatchText from '@/components/search/MatchText.vue'
 import { sanitizeBookHtml } from '@/utils/bookHtml'
 import { useReaderKeyboard } from '@/composables/useReaderKeyboard'
+
+function mountFixture(component: Component, el: HTMLElement, props?: Record<string, string>) {
+  const app = createApp(component, props)
+  app.mount(el)
+  return app
+}
 
 it('保留正文、注音和内嵌图片，移除文档样式、脚本和外部资源', () => {
   const html = sanitizeBookHtml(
@@ -24,8 +30,7 @@ it('保留正文、注音和内嵌图片，移除文档样式、脚本和外部�
 
 it('书名和搜索片段按纯文本显示，并按字面高亮特殊字符', () => {
   const el = document.createElement('div')
-  const app = createApp(MatchText, { text: '<img> [a&b]', query: '[a&b]' })
-  app.mount(el)
+  const app = mountFixture(MatchText, el, { text: '<img> [a&b]', query: '[a&b]' })
   expect(el.querySelector('img')).toBeNull()
   expect(el.querySelector('mark')?.textContent).toBe('[a&b]')
   app.unmount()
@@ -33,15 +38,14 @@ it('书名和搜索片段按纯文本显示，并按字面高亮特殊字符', (
 
 it('搜索框中的方向键只移动光标，退出阅读后解绑快捷键', () => {
   const handler = vi.fn()
-  const app = createApp({
+  const el = document.createElement('div')
+  document.body.append(el)
+  const app = mountFixture({
     setup() {
       useReaderKeyboard(ref([{ key: 'ArrowLeft', description: '上一页', handler }]))
       return () => h('input')
     },
-  })
-  const el = document.createElement('div')
-  document.body.append(el)
-  app.mount(el)
+  }, el)
   const key = () => new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })
   el.querySelector('input')!.dispatchEvent(key())
   expect(handler).not.toHaveBeenCalled()

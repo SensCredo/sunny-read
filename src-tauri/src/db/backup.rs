@@ -175,11 +175,19 @@ pub async fn library_backup(
         .await
         .map_err(|e| e.to_string())?;
     let count = |k: &str| data[k].as_array().map_or(0, Vec::len);
-    let msg=format!("备份包含 {} 本书、{} 个书签、{} 条笔记、{} 条统计。\n将整体替换当前 {} 本书及所有记录和偏好，不做合并。原书不会删除，新路径需重新关联。请确保已有当前书库的备份。继续恢复吗？",count("books"),count("bookmarks"),count("highlights"),count("reading_stats"),old);
+    let msg = if language == "en" {
+        format!("Backup contains {} books, {} bookmarks, {} notes and {} reading sessions. Replace all {} current books, history and preferences? Original files are kept. Relink changed paths after restoring. Back up the current library first.", count("books"),count("bookmarks"),count("highlights"),count("reading_stats"),old)
+    } else {
+        format!("备份包含 {} 本书、{} 个书签、{} 条笔记、{} 条统计。\n将整体替换当前 {} 本书及所有记录和偏好，不做合并。原书不会删除，新路径需重新关联。请确保已有当前书库的备份。继续恢复吗？",count("books"),count("bookmarks"),count("highlights"),count("reading_stats"),old)
+    };
     if !app
         .dialog()
         .message(msg)
-        .title("恢复预览")
+        .title(if language == "en" {
+            "Restore preview"
+        } else {
+            "恢复预览"
+        })
         .buttons(MessageDialogButtons::OkCancel)
         .blocking_show()
     {

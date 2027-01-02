@@ -1,3 +1,4 @@
+import { checkShelf } from './shelf'
 import { createApp, nextTick } from 'vue'
 import { createPinia } from 'pinia'
 import { invoke } from '@tauri-apps/api/core'
@@ -91,5 +92,6 @@ async function run() {
   await wait()
   assert(r.returnPoint && frame.scrollY < 10, '脚注跳转失败')
   app.unmount()
+  await checkShelf(host, log, assert, wait)
 }
 run().then(() => invoke('finish', { ok:true, report: log.join(' ') })).catch(e => invoke('finish', { ok:false, report: log.join(' ') + String(e) + e.stack }))

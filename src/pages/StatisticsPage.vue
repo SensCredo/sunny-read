@@ -1,36 +1,66 @@
 <template>
   <DefaultLayout>
     <div class="stats-page">
-      <h1 class="page-title">{{ t('statistics.title') }}</h1>
+      <h1 class="page-title">
+        {{ t('statistics.title') }}
+      </h1>
 
       <div class="stats-cards">
         <div class="stat-card">
-          <div class="stat-value">{{ formatDuration(statsStore.totalReadingTime) }}</div>
-          <div class="stat-label">{{ t('statistics.totalTime') }}</div>
+          <div class="stat-value">
+            {{ formatDuration(statsStore.totalReadingTime) }}
+          </div>
+          <div class="stat-label">
+            {{ t('statistics.totalTime') }}
+          </div>
         </div>
         <div class="stat-card">
-          <div class="stat-value">{{ formatDuration(statsStore.todaySeconds) }}</div>
-          <div class="stat-label">{{ t('statistics.today') }}</div>
+          <div class="stat-value">
+            {{ formatDuration(statsStore.todaySeconds) }}
+          </div>
+          <div class="stat-label">
+            {{ t('statistics.today') }}
+          </div>
         </div>
         <div class="stat-card">
-          <div class="stat-value">{{ statsStore.readingDays }}</div>
-          <div class="stat-label">{{ t('statistics.readingDays') }}</div>
+          <div class="stat-value">
+            {{ statsStore.readingDays }}
+          </div>
+          <div class="stat-label">
+            {{ t('statistics.readingDays') }}
+          </div>
         </div>
         <div class="stat-card">
-          <div class="stat-value">{{ statsStore.readingStreak }} {{ t('statistics.days') }}</div>
-          <div class="stat-label">{{ t('statistics.streak') }}</div>
+          <div class="stat-value">
+            {{ statsStore.readingStreak }} {{ t('statistics.days') }}
+          </div>
+          <div class="stat-label">
+            {{ t('statistics.streak') }}
+          </div>
         </div>
         <div class="stat-card">
-          <div class="stat-value">{{ formatDuration(statsStore.averageDailySeconds) }}</div>
-          <div class="stat-label">{{ t('statistics.dailyAverage') }}</div>
+          <div class="stat-value">
+            {{ formatDuration(statsStore.averageDailySeconds) }}
+          </div>
+          <div class="stat-label">
+            {{ t('statistics.dailyAverage') }}
+          </div>
         </div>
         <div class="stat-card">
-          <div class="stat-value">{{ finishedCount }}</div>
-          <div class="stat-label">{{ t('statistics.booksRead') }}</div>
+          <div class="stat-value">
+            {{ finishedCount }}
+          </div>
+          <div class="stat-label">
+            {{ t('statistics.booksRead') }}
+          </div>
         </div>
         <div class="stat-card">
-          <div class="stat-value">{{ statsStore.totalPagesRead }}</div>
-          <div class="stat-label">{{ locale === 'en' ? 'Page turns' : '翻页次数' }}</div>
+          <div class="stat-value">
+            {{ statsStore.totalPagesRead }}
+          </div>
+          <div class="stat-label">
+            {{ tr('ui.turns') }}
+          </div>
         </div>
       </div>
 
@@ -51,6 +81,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DefaultLayout from '@/layouts/DefaultLayout.vue'
@@ -60,7 +91,7 @@ import BookTimeDistribution from '@/components/statistics/BookTimeDistribution.v
 import { useStatisticsStore } from '@/stores/statisticsStore'
 import { useBookStore } from '@/stores/bookStore'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const statsStore = useStatisticsStore()
 const bookStore = useBookStore()
 

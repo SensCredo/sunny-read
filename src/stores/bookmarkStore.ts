@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import { report } from '@/utils/storageNotice'
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
@@ -32,7 +33,7 @@ export const useBookmarkStore = defineStore('bookmark', () => {
         : await notesQueries.getAllBookmarks(db)
       if (seq === generation) bookmarks.value = rows
     } catch (e) {
-      if (seq === generation) report('加载书签失败', e, () => loadBookmarks(bookId))
+      if (seq === generation) report(tr('ui.bookmarkError'), e, () => loadBookmarks(bookId))
     } finally {
       if (seq === generation) loading.value = false
     }
@@ -70,7 +71,7 @@ export const useBookmarkStore = defineStore('bookmark', () => {
       await notesQueries.deleteBookmark(db, id)
       bookmarks.value = bookmarks.value.filter(b => b.id !== id)
     } catch (e) {
-      report('删除失败', e)
+      report(tr('ui.deleteError'), e)
     }
   }
 
@@ -86,7 +87,7 @@ export const useBookmarkStore = defineStore('bookmark', () => {
       }
       return true
     } catch (e) {
-      report('保存失败，草稿已保留', e)
+      report(tr('ui.draft'), e)
       return false
     } finally { saving.value = false }
   }

@@ -12,4 +12,5 @@ const i18n = createI18n({
   },
 })
 
+export const tr = i18n.global.t
 export default i18n

@@ -3,7 +3,7 @@ use serde_json::{Map, Value};
 use sqlx::{sqlite::SqliteRow, Column, Row, SqlitePool, TypeInfo, ValueRef};
 
 // SQL 和数据库位置都由后端指定，前端只能传操作名和绑定值。书籍路径仅可通过导入添加。
-const BOOKS: &str = "SELECT id,title,author,cover_path AS coverPath,file_path AS filePath,format,
+const BOOKS: &str = "SELECT id,title,author,NULL AS coverPath,(cover_path IS NOT NULL) AS hasCover,file_path AS filePath,format,
     file_size AS fileSize,import_date AS importDate,last_read AS lastRead,progress,rating,status,
     description,publisher,isbn,language,page_count AS pageCount,current_chapter_index AS currentChapterIndex,
     current_cfi AS currentCfi FROM books";
@@ -56,15 +56,7 @@ pub(super) fn decode(row: SqliteRow) -> sqlx::Result<Value> {
                 _ => Value::from(row.try_get::<String, _>(i)?),
             }
         };
-        if column.name() == "coverPath"
-            && value
-                .as_str()
-                .is_some_and(|url| !crate::parsers::limits::valid_cover(url))
-        {
-            object.insert("coverPath".into(), Value::Null);
-        } else {
-            object.insert(column.name().to_owned(), value);
-        }
+        object.insert(column.name().to_owned(), value);
     }
     Ok(Value::Object(object))
 }
@@ -89,8 +81,10 @@ pub(super) async fn run(
         }
     }
     if sql.starts_with("UPDATE ") || sql.starts_with("DELETE ") {
-        let result=query.execute(pool).await.map_err(|e|e.to_string())?;
-        if result.rows_affected()==0{return Err("记录已不存在，请重新加载".into());}
+        let result = query.execute(pool).await.map_err(|e| e.to_string())?;
+        if result.rows_affected() == 0 {
+            return Err("记录已不存在，请重新加载".into());
+        }
         return Ok(Vec::new());
     }
     query

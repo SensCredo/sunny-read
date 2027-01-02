@@ -1,35 +1,45 @@
 <template>
   <div class="category-sidebar">
-    <n-menu
-      :value="selectedCategory"
-      :options="categoryOptions"
-      @update:value="onSelect"
-    />
+    <nav :aria-label="tr('bookshelf.allBooks')">
+      <button
+        v-for="item in categoryOptions"
+        :key="item.key"
+        class="nav-item"
+        :aria-pressed="selectedCategory === item.key"
+        @click="onSelect(item.key)"
+      >
+        <component :is="item.icon" /> {{ item.label }}
+      </button>
+    </nav>
     <GroupsPanel />
     <n-divider style="margin: 8px 0" />
     <div class="sidebar-stats">
-      <p class="stats-title">书库统计</p>
+      <p class="stats-title">
+        {{ tr('ui.stats') }}
+      </p>
       <div class="stat-item">
-        <span>总计</span>
-        <span>{{ bookStore.books.length }} 本</span>
+        <span>{{ tr('bookshelf.total') }}</span>
+        <span>{{ bookStore.books.length }} {{ tr('bookshelf.count') }}</span>
       </div>
       <div class="stat-item">
-        <span>未读</span>
-        <span>{{ bookStore.books.filter(b => b.status === 'unread').length }} 本</span>
+        <span>{{ tr('bookshelf.unread') }}</span>
+        <span>{{ bookStore.books.filter(b => b.status === 'unread').length }} {{ tr('bookshelf.count') }}</span>
       </div>
       <div class="stat-item">
-        <span>阅读中</span>
-        <span>{{ bookStore.books.filter(b => b.status === 'reading').length }} 本</span>
+        <span>{{ tr('bookshelf.reading') }}</span>
+        <span>{{ bookStore.books.filter(b => b.status === 'reading').length }} {{ tr('bookshelf.count') }}</span>
       </div>
       <div class="stat-item">
-        <span>已读完</span>
-        <span>{{ bookStore.books.filter(b => b.status === 'finished').length }} 本</span>
+        <span>{{ tr('bookshelf.finished') }}</span>
+        <span>{{ bookStore.books.filter(b => b.status === 'finished').length }} {{ tr('bookshelf.count') }}</span>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/i18n'
+import { computed } from 'vue'
 import GroupsPanel from './GroupsPanel.vue'
 import { ref, h } from 'vue'
 import { NIcon } from 'naive-ui'
@@ -49,13 +59,13 @@ function renderIcon(icon: typeof BookOutline) {
   return () => h(NIcon, null, { default: () => h(icon) })
 }
 
-const categoryOptions = [
-  { label: '全部书籍', key: 'all', icon: renderIcon(BookOutline) },
-  { label: '阅读中', key: 'reading', icon: renderIcon(EyeOutline) },
-  { label: '未读', key: 'unread', icon: renderIcon(TimeOutline) },
-  { label: '已读完', key: 'finished', icon: renderIcon(CheckmarkCircleOutline) },
-  { label: '已放弃', key: 'abandoned', icon: renderIcon(StarOutline) },
-]
+const categoryOptions = computed(() => [
+  { label: tr('bookmarks.filterAll'), key: 'all', icon: renderIcon(BookOutline) },
+  { label: tr('bookshelf.reading'), key: 'reading', icon: renderIcon(EyeOutline) },
+  { label: tr('bookshelf.unread'), key: 'unread', icon: renderIcon(TimeOutline) },
+  { label: tr('bookshelf.finished'), key: 'finished', icon: renderIcon(CheckmarkCircleOutline) },
+  { label: tr('bookshelf.abandoned'), key: 'abandoned', icon: renderIcon(StarOutline) },
+])
 
 function onSelect(key: string): void {
   selectedCategory.value = key
@@ -71,7 +81,7 @@ function onSelect(key: string): void {
 
 <style scoped>
 .category-sidebar {
-  width: 200px;
+  width: clamp(150px, 18vw, 200px);
   padding: 16px 8px;
   border-right: 1px solid var(--app-border);
   background: var(--app-sidebar-bg);

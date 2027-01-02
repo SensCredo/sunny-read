@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { ReaderSettings } from '@/types'
@@ -42,7 +43,7 @@ export const useSettingsStore = defineStore('settings', () => {
       if (raw) settings.value = restoreSettings(raw)
       error.value = ''
     }).catch(() => {
-      error.value = '无法读取阅读设置，暂时使用默认值'
+      error.value = tr('ui.settingsError')
       loading = null
     }).finally(() => { loaded.value = true })
     return loading
@@ -58,7 +59,7 @@ export const useSettingsStore = defineStore('settings', () => {
       if (settings.value !== current) return
       await setSetting(await getDb(), 'reader_settings', JSON.stringify(next))
       error.value = ''
-    }).catch(() => { error.value = '保存阅读设置失败' })
+    }).catch(() => { error.value = tr('ui.settingsSaveError') })
     return writes
   }
 

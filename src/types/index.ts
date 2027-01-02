@@ -20,6 +20,7 @@ export interface Book {
   title: string
   author: string
   coverPath: string | null
+  hasCover?: number
   filePath: string
   format: BookFormat
   fileSize: number

@@ -3,13 +3,17 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useBookStore } from '@/stores/bookStore'
 
 const mocks = vi.hoisted(() => ({
-  importBook: vi.fn(), list: vi.fn(),
+  plan: vi.fn(), importBook: vi.fn(), list: vi.fn(),
+}))
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: async (name: string, { paths }: { paths: string[] }) => name === 'plan_import' ? mocks.plan(paths) : undefined,
 }))
 vi.mock('@/db', () => ({ getDb: async () => ({}) }))
 vi.mock('@/db/queries/books', () => ({ importBook: mocks.importBook, getAllBooks: mocks.list }))
 
 beforeEach(() => {
   vi.resetAllMocks()
+  mocks.plan.mockImplementation((paths: string[]) => paths.map(path => ({ path })))
   setActivePinia(createPinia())
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
@@ -52,4 +56,29 @@ it('书架筛选不缩小其他页面能查询到的书库', async () => {
   expect(books.filteredBooks).toHaveLength(1)
   books.setFilter({})
   expect(books.filteredBooks).toHaveLength(2)
+})
+
+it('扫描期间取消，不导入迟到的结果', async () => {
+  const store = useBookStore()
+  const job = store.importBatch(['dir', 'dir'])
+  store.cancelImport()
+  await job
+  expect(mocks.importBook).not.toHaveBeenCalled()
+  expect(store.results).toEqual([{ path: 'dir', state: 'cancelled' }])
+})
+
+it('取消时完成当前文件，重试只处理出错目录和已取消文件', async () => {
+  const store = useBookStore()
+  mocks.plan.mockResolvedValueOnce([{path:'sub', error:'denied'}, {path:'a'}, {path:'a'}, {path:'b'}])
+  mocks.importBook.mockImplementationOnce(() => {
+    store.cancelImport()
+    return {id:'a'}
+  }).mockImplementation((_, path) => ({ id:path }))
+  expect(await store.importBatch(['folder'])).toBe(1)
+  expect(store.results.map(r => r.state)).toEqual(['failed','done','cancelled'])
+  expect(store.summary).toEqual({done:1, failed:1})
+  expect(await store.retryImports()).toBe(2)
+  expect(mocks.plan).toHaveBeenLastCalledWith(['sub','b'])
+  expect(store.summary).toEqual({done:3, failed:0})
+  expect(mocks.importBook).toHaveBeenCalledTimes(3)
 })

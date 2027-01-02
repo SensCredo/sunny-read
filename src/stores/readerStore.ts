@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import { defineStore, storeToRefs } from 'pinia'
 import { ref, computed } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
@@ -72,10 +73,10 @@ export const useReaderStore = defineStore('reader', () => {
     try {
       const db = await getDb()
       const book = await getBookById(db, bookId)
-      if (!book) throw new Error('书库中没有这本书')
+      if (!book) throw new Error(tr('ui.notFound'))
       let chapters = await chapterQueries.getChaptersByBookId(db, bookId)
       chapters = await refreshLegacyChaptersIfNeeded(db, book, chapters)
-      if (!chapters.length) throw new Error('这本书没有可阅读的章节')
+      if (!chapters.length) throw new Error(tr('ui.noChapters'))
       const progress = await readingQueries.getProgress(db, bookId)
       await preferences.loadSettings()
       if (request !== requestId) return
@@ -223,7 +224,7 @@ export const useReaderStore = defineStore('reader', () => {
       await readingQueries.saveProgress(snapshot, index)
       saveError.value = ''
     }).catch(e => {
-      saveError.value = '阅读进度保存失败，请检查数据库和磁盘空间'
+      saveError.value = tr('ui.progressError')
       console.error('Failed to save progress:', e)
     })
     return pendingSave

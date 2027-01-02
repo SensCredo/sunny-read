@@ -1,20 +1,29 @@
 <template>
-  <div class="book-cover" :class="sizeClass">
+  <div
+    class="book-cover"
+    :class="sizeClass"
+  >
     <img
-      v-if="book.coverPath && !imgError"
-      :src="book.coverPath"
+      v-if="url && !imgError"
+      :src="url"
+      loading="lazy"
+      decoding="async"
       :alt="book.title"
       class="cover-image"
       @error="imgError = true"
-    />
-    <div v-else class="cover-placeholder">
+    >
+    <div
+      v-else
+      class="cover-placeholder"
+    >
       <span class="placeholder-text">{{ firstChar }}</span>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { requestThumbnail } from '@/utils/thumbnail'
+import { ref, computed, watch } from 'vue'
 import type { Book } from '@/types'
 
 const props = defineProps<{
@@ -24,9 +33,15 @@ const props = defineProps<{
 
 const imgError = ref(false)
 
+const url = ref<string | null>(null)
+watch(() => props.book, (book, _, cleanup) => {
+  imgError.value = false
+  url.value = book.coverPath
+  if (book.hasCover) cleanup(requestThumbnail(book.id, value => { url.value = value }))
+}, { immediate: true })
 const firstChar = computed(() => {
   if (!props.book.title) return '?'
-  return props.book.title.charAt(0).toUpperCase()
+  return Array.from(props.book.title)[0].toUpperCase()
 })
 
 const sizeClass = computed(() => `cover-${props.size || 'medium'}`)

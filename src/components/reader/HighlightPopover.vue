@@ -11,7 +11,7 @@
           v-for="c in colors"
           :key="c.value"
           type="button"
-          :aria-label="'划线 ' + c.value"
+          :aria-label="tr('ui.highlight') + ' ' + c.value"
           class="color-chip"
           :class="{ active: selectedColor === c.value }"
           :style="{ background: c.hex }"
@@ -24,14 +24,14 @@
           text
           @click="$emit('add-note')"
         >
-          添加笔记
+          {{ tr('notes.addNote') }}
         </n-button>
         <n-button
           size="tiny"
           text
           @click="$emit('copy')"
         >
-          复制
+          {{ tr('notes.copy') }}
         </n-button>
       </div>
     </div>
@@ -39,6 +39,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { ref } from 'vue'
 
 defineProps<{

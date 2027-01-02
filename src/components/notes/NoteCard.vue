@@ -22,14 +22,14 @@
           v-if="highlight.chapterId"
           :to="{ path: '/reader/' + highlight.bookId, query: { chapter: highlight.chapterId, note: highlight.id } }"
         >
-          查看原文
+          {{ tr('ui.source') }}
         </router-link>
         <n-button
           text
           size="tiny"
           @click="$emit('edit', highlight)"
         >
-          编辑
+          {{ tr('common.edit') }}
         </n-button>
         <n-popconfirm @positive-click="$emit('delete', highlight.id)">
           <template #trigger>
@@ -38,10 +38,10 @@
               size="tiny"
               type="error"
             >
-              删除
+              {{ tr('common.delete') }}
             </n-button>
           </template>
-          确定删除这条划线和批注吗？
+          {{ tr('ui.deleteNote') }}
         </n-popconfirm>
       </div>
     </div>
@@ -49,6 +49,7 @@
 </template>
 
 <script setup lang="ts">
+import i18n, { tr } from '@/i18n'
 import { PencilOutline } from '@vicons/ionicons5'
 import type { Highlight } from '@/types'
 import { parseDbDate } from '@/utils/date'
@@ -57,7 +58,7 @@ defineProps<{ highlight: Highlight }>()
 defineEmits<{ edit: [highlight: Highlight]; delete: [id: string] }>()
 
 function formatDate(d: string): string {
-  return parseDbDate(d)?.toLocaleString('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) ?? ''
+  return parseDbDate(d)?.toLocaleString(i18n.global.locale.value, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) ?? ''
 }
 </script>
 

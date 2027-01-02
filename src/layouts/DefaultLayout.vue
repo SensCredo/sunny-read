@@ -1,5 +1,9 @@
 <template>
-  <n-layout has-sider class="app-layout" :class="appThemeClass">
+  <n-layout
+    has-sider
+    class="app-layout"
+    :class="appThemeClass"
+  >
     <n-layout-sider
       v-if="uiStore.sidebarOpen"
       :width="uiStore.sidebarWidth"
@@ -56,5 +60,8 @@ const appThemeClass = computed(() =>
 .app-content {
   background: var(--app-bg);
   overflow: auto;
+}
+@media (max-width: 960px) {
+  .app-sidebar { width: 152px !important; min-width: 152px !important; max-width: 152px !important; }
 }
 </style>

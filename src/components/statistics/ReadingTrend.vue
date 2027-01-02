@@ -1,6 +1,8 @@
 <template>
   <div class="reading-trend">
-    <h4 class="chart-title">{{ t('statistics.trend') }}</h4>
+    <h4 class="chart-title">
+      {{ t('statistics.trend') }}
+    </h4>
     <div class="bar-chart">
       <div
         v-for="(day, idx) in last30Days"

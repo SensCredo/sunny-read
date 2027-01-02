@@ -1,208 +1,135 @@
 <template>
   <n-modal
     :show="show"
-    @update:show="$emit('update:show', $event)"
-    title="导入书籍"
+    :title="t('bookshelf.importBook')"
     preset="card"
-    style="width: 520px"
+    style="width:min(600px,94vw)"
+    @update:show="emit('update:show', $event)"
   >
-    <div class="import-dialog">
-      <n-tabs type="segment" animated>
-        <n-tab-pane name="file" tab="选择文件">
-          <div class="import-section">
-            <n-button size="large" block @click="openFileDialog" :loading="importing">
-              <template #icon><n-icon><FolderOpenOutline /></n-icon></template>
-              选择文件
-            </n-button>
-            <p class="hint">支持 EPUB, TXT, MD, AZW3 格式</p>
-          </div>
-        </n-tab-pane>
-        <n-tab-pane name="folder" tab="批量导入">
-          <div class="import-section">
-            <n-button size="large" block @click="openFolderDialog" :loading="importing">
-              <template #icon><n-icon><FolderOutline /></n-icon></template>
-              选择文件夹
-            </n-button>
-            <p class="hint">将导入文件夹中所有支持的电子书</p>
-          </div>
-        </n-tab-pane>
-      </n-tabs>
-
-      <div
-        class="drop-zone"
-        :class="{ 'drop-active': isDragging }"
-        @dragenter.prevent="isDragging = true"
-        @dragover.prevent="isDragging = true"
-        @dragleave.prevent="isDragging = false"
-        @drop.prevent="handleDrop"
+    <div
+      class="import-dialog"
+      @drop.stop.prevent="drop"
+      @dragover.prevent
+    >
+      <n-space>
+        <n-button
+          type="primary"
+          :disabled="store.importing"
+          @click="pick(false)"
+        >
+          {{ t('bookshelf.selectFile') }}
+        </n-button>
+        <n-button
+          :disabled="store.importing"
+          @click="pick(true)"
+        >
+          {{ t('bookshelf.selectFolder') }}
+        </n-button>
+        <n-button
+          v-if="store.importing"
+          :disabled="store.cancelled"
+          @click="store.cancelImport()"
+        >
+          {{ t('common.cancel') }}
+        </n-button>
+        <n-button
+          v-else-if="retryable"
+          @click="error = ''; store.retryImports()"
+        >
+          {{ t('batch.retry') }}
+        </n-button>
+      </n-space>
+      <div class="drop-zone">
+        {{ t('bookshelf.dragHint') }} · EPUB / TXT / MD / AZW3
+      </div>
+      <n-alert
+        v-if="error"
+        type="error"
       >
-        <n-icon size="36" color="#4a90d9">
-          <CloudUploadOutline />
-        </n-icon>
-        <p>拖拽文件到此处导入</p>
-      </div>
-
-      <div v-if="importing" class="import-progress">
+        {{ error }}
+      </n-alert>
+      <div
+        v-if="store.scanning || store.results.length"
+        role="status"
+      >
+        {{ store.cancelled && store.importing ? t('batch.stopped') : store.scanning ? t('batch.scanning') : t('batch.summary', [store.summary.done, store.summary.failed]) }}
+        <span v-if="store.cancelled && !store.importing"> · {{ t('batch.cancelled') }}</span>
         <n-progress
-          type="line"
-          :percentage="Math.round((bookStore.importProgress.current / Math.max(1, bookStore.importProgress.total)) * 100)"
+          v-if="store.importing"
+          :percentage="Math.round(100 * store.importProgress.current / Math.max(1,store.importProgress.total))"
         />
-        <p class="progress-text">{{ bookStore.importProgress.current }} / {{ bookStore.importProgress.total }}</p>
       </div>
-
-      <div v-if="lastError" class="import-error">
-        <n-alert type="error" closable @close="lastError = ''">
-          {{ lastError }}
-        </n-alert>
-      </div>
+      <ol
+        v-if="store.results.length"
+        class="items"
+      >
+        <li
+          v-for="item in visible"
+          :key="item.path"
+        >
+          <span>{{ item.path }}</span>
+          <n-tag :type="item.state === 'failed' ? 'error' : item.state === 'done' ? 'success' : 'default'">
+            {{ t('batch.' + item.state) }}
+          </n-tag>
+          <small v-if="item.error">{{ item.error }}</small>
+        </li>
+      </ol>
+      <n-pagination
+        v-if="store.results.length > 20"
+        v-model:page="page"
+        :page-size="20"
+        :item-count="store.results.length"
+      />
     </div>
   </n-modal>
 </template>
-
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { listen } from '@tauri-apps/api/event'
 import { open } from '@tauri-apps/plugin-dialog'
-import { useNotification } from 'naive-ui'
-import { FolderOpenOutline, FolderOutline, CloudUploadOutline } from '@vicons/ionicons5'
 import { useBookStore } from '@/stores/bookStore'
-
 defineProps<{ show: boolean }>()
 const emit = defineEmits<{ 'update:show': [value: boolean] }>()
-
-const bookStore = useBookStore()
-const notification = useNotification()
-const isDragging = ref(false)
-const importing = ref(false)
-const lastError = ref('')
-
-async function openFileDialog(): Promise<void> {
+const { t } = useI18n()
+const store = useBookStore()
+const page = ref(1)
+const error = ref('')
+const visible = computed(() => store.results.slice((page.value - 1) * 20, page.value * 20))
+const retryable = computed(() => store.results.some(r => r.state === 'failed' || r.state === 'cancelled'))
+watch(() => store.results, () => { page.value = 1 })
+function start(paths: string[]) {
+  if (!paths.length) return
+  emit('update:show', true)
+  if (store.importing) { error.value = t('batch.busy'); return }
+  error.value = ''
+  void store.importBatch(paths)
+}
+async function pick(folder: boolean) {
   try {
-    const selected = await open({
-      multiple: true,
-      filters: [{ name: '电子书', extensions: ['epub', 'txt', 'md', 'markdown', 'azw3'] }],
-    })
-    if (selected) {
-      const paths = (Array.isArray(selected) ? selected : [selected])
-        .map(p => typeof p === 'string' ? p : (p as { path: string }).path)
-      importing.value = true
-      lastError.value = ''
-
-      const count = await bookStore.importBatch(paths)
-      if (count > 0) {
-        notification.success({ title: '导入完成', description: `成功导入 ${count} 本书`, duration: 3000 })
-        emit('update:show', false)
-      } else {
-        lastError.value = bookStore.lastImportError || '导入失败，请检查文件格式是否正确'
-      }
-    }
-  } catch (e) {
-    lastError.value = '导入出错: ' + String(e)
-  } finally {
-    importing.value = false
-  }
+    const choice = folder ? await open({ directory: true, recursive: true }) :
+      await open({ multiple: true, filters: [{ name: t('bookshelf.allBooks'), extensions: ['epub','md','markdown','azw3','txt'] }] })
+    if (choice) start(Array.isArray(choice) ? choice : [choice])
+  } catch (e) { error.value = String(e) }
 }
-
-async function openFolderDialog(): Promise<void> {
+function drop(e: DragEvent) {
+  const paths = Array.from(e.dataTransfer?.files ?? []).map(f => (f as File & { path?: string }).path).filter((p): p is string => !!p)
+  start(paths)
+}
+let disposed = false
+let off: (() => void) | undefined
+onMounted(async () => {
   try {
-    const selected = await open({ directory: true, recursive: true, multiple: false })
-    if (selected) {
-      const folderPath = typeof selected === 'string' ? selected : (selected as { path: string }).path
-      importing.value = true
-      lastError.value = ''
-      const { invoke } = await import('@tauri-apps/api/core')
-      const metadataList = await invoke<string[]>('parse_folder', { folderPath })
-      if (!metadataList?.length) {
-        lastError.value = '该目录中没有可导入的电子书'
-        return
-      }
-      const count = await bookStore.importBatch(metadataList)
-      if (count < metadataList.length) {
-        lastError.value = `成功导入 ${count} 本，未导入 ${metadataList.length - count} 本。最后一条错误：${bookStore.lastImportError}`
-        return
-      }
-      notification.success({ title: '批量导入完成', description: `成功导入 ${count} 本书`, duration: 3000 })
-      emit('update:show', false)
-    }
-  } catch (e) {
-    lastError.value = '批量导入出错: ' + String(e)
-  } finally {
-    importing.value = false
-  }
-}
-
-async function handleDrop(event: DragEvent): Promise<void> {
-  isDragging.value = false
-  if (!event.dataTransfer?.files.length) return
-  const paths: string[] = []
-  for (let i = 0; i < event.dataTransfer.files.length; i++) {
-    const f = event.dataTransfer.files[i] as File & { path?: string }
-    if (f.path) paths.push(f.path)
-  }
-  if (paths.length) {
-    importing.value = true
-    lastError.value = ''
-    const count = await bookStore.importBatch(paths)
-    if (count > 0) {
-      notification.success({ title: '导入完成', description: `成功导入 ${count} 本书`, duration: 3000 })
-    } else {
-      lastError.value = bookStore.lastImportError || '导入失败，请检查文件格式是否正确'
-    }
-    importing.value = false
-  }
-}
+    off = await listen<{paths:string[]}>('tauri://drag-drop', e => { if (!disposed) start(e.payload.paths) })
+    if (disposed) off()
+  } catch { error.value = t('batch.noDrop') }
+})
+onUnmounted(() => { disposed = true; off?.() })
 </script>
-
 <style scoped>
-.import-dialog {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.import-section {
-  padding: 24px 0;
-  text-align: center;
-}
-
-.hint {
-  margin-top: 12px;
-  font-size: 13px;
-  color: #999;
-}
-
-.drop-zone {
-  border: 2px dashed #d9d9d9;
-  border-radius: 12px;
-  padding: 32px;
-  text-align: center;
-  transition: all 0.2s;
-  cursor: pointer;
-  background: rgba(0, 0, 0, 0.02);
-}
-
-.drop-zone:hover,
-.drop-zone.drop-active {
-  border-color: #4a90d9;
-  background: rgba(74, 144, 217, 0.06);
-}
-
-.drop-zone p {
-  margin-top: 12px;
-  font-size: 14px;
-  color: #999;
-}
-
-.import-progress {
-  text-align: center;
-}
-
-.progress-text {
-  margin-top: 8px;
-  font-size: 13px;
-  color: #999;
-}
-
-.import-error {
-  margin-top: 0;
-}
+.import-dialog { display: grid; gap: 12px; max-height: 72vh; overflow: auto; }
+.drop-zone { border: 1px dashed var(--app-border); border-radius: 8px; text-align: center; padding: 16px; }
+.items { overflow-y: auto; max-height: 32vh; min-height: 86px; }
+li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 8px; border-bottom: 1px solid var(--app-border); overflow-wrap: anywhere; }
+small { grid-column: 1/-1; color: var(--app-error); }
 </style>

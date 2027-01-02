@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { ReadingStat } from '@/types'
@@ -55,7 +56,7 @@ export const useStatisticsStore = defineStore('statistics', () => {
       const db = await getDb()
       stats.value = await getReadingStats(db)
     } catch (e) {
-      report('统计加载失败', e, loadStats)
+      report(tr('ui.statsError'), e, loadStats)
     } finally {
       loading.value = false
     }

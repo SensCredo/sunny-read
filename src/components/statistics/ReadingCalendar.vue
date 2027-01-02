@@ -1,9 +1,15 @@
 <template>
   <div class="reading-calendar">
-    <h4 class="chart-title">{{ t('statistics.calendar') }}</h4>
+    <h4 class="chart-title">
+      {{ t('statistics.calendar') }}
+    </h4>
     <div class="calendar-grid">
       <div class="week-labels">
-        <span v-for="d in dayLabels" :key="d" class="day-label">{{ d }}</span>
+        <span
+          v-for="d in dayLabels"
+          :key="d"
+          class="day-label"
+        >{{ d }}</span>
       </div>
       <div class="months-row">
         <div

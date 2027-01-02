@@ -32,7 +32,7 @@
         v-if="!measured"
         class="measuring-hint"
       >
-        计算页数中...
+        {{ tr('ui.calculating') }}
       </div>
       <template v-if="measured">
         <div
@@ -60,6 +60,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { ref, computed } from 'vue'
 import { useReaderStore } from '@/stores/readerStore'
 import { useReaderLayout } from '@/composables/useReaderLayout'

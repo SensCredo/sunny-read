@@ -4,7 +4,7 @@
       v-if="treeData.length === 0"
       class="toc-empty"
     >
-      暂无目录
+      {{ tr('ui.emptyToc') }}
     </div>
     <n-tree
       v-else
@@ -20,6 +20,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { ref, computed, watch } from 'vue'
 import type { TreeOption } from 'naive-ui'
 import { useReaderStore } from '@/stores/readerStore'
@@ -31,7 +32,7 @@ const expandedKeys = ref<string[]>([])
 function tocToTree(entries: TocEntry[]): TreeOption[] {
   return entries.map(entry => ({
     key: entry.id,
-    label: entry.title || `Chapter ${entry.playOrder || ''}`.trim(),
+    label: entry.title || tr('reader.chapter', [entry.playOrder || '']).trim(),
     children: entry.children?.length ? tocToTree(entry.children) : undefined,
   }))
 }
@@ -62,6 +63,14 @@ const selectedKeys = computed(() =>
 
 function nodeProps({ option }: { option: TreeOption }) {
   return {
+    tabindex: 0,
+    onKeydown(event: KeyboardEvent) {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        event.stopPropagation()
+        onSelect([String(option.key)])
+      }
+    },
     title: String(option.label ?? ''),
     style: {
       cursor: 'pointer',

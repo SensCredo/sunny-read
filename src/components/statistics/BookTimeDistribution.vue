@@ -1,8 +1,18 @@
 <template>
   <div class="book-distribution">
-    <h4 class="chart-title">{{ t('statistics.distribution') }}</h4>
-    <div v-if="bookStats.length === 0" class="empty-hint">{{ t('common.noResults') }}</div>
-    <div v-else class="dist-list">
+    <h4 class="chart-title">
+      {{ t('statistics.distribution') }}
+    </h4>
+    <div
+      v-if="bookStats.length === 0"
+      class="empty-hint"
+    >
+      {{ t('common.noResults') }}
+    </div>
+    <div
+      v-else
+      class="dist-list"
+    >
       <div
         v-for="(item, idx) in bookStats"
         :key="idx"

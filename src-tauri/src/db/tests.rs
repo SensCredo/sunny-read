@@ -4,6 +4,35 @@ use serde_json::json;
 use tauri::async_runtime::block_on;
 
 #[test]
+fn thousand_book_shelf_excludes_cover_payload() {
+    block_on(async {
+        let db = TempDb::new();
+        let pool = open(&db.0).await.unwrap();
+        let cover = format!("data:image/png;base64,{}", "A".repeat(10240));
+        sqlx::query("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<1000)
+            INSERT INTO books(id,title,file_path,format,cover_path)
+            SELECT i, 'Title', i || '.epub', 'epub', ? FROM n")
+            .bind(&cover)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let books = queries::run(&pool, "books", vec![]).await.unwrap();
+        assert_eq!(books.len(), 1000);
+        assert!(books.iter().all(|b| b["coverPath"].is_null() && b["hasCover"] == 1));
+        let bytes = serde_json::to_vec(&books).unwrap().len();
+        let mut full = books;
+        for row in &mut full {
+            row.as_object_mut().unwrap().remove("hasCover");
+            row["coverPath"] = json!(cover);
+        }
+        let previous = serde_json::to_vec(&full).unwrap().len();
+        println!("1000 books, JSON bytes with covers {previous}, metadata {bytes}");
+        assert!(bytes * 20 < previous);
+        pool.close().await;
+    })
+}
+
+#[test]
 fn reading_access_tracks_exact_book_registration() {
     use crate::commands::access::registered;
     block_on(async {

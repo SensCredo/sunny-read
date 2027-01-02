@@ -13,6 +13,8 @@
         @pointerup="gestureHandlers.onPointerUp"
         @pointercancel="gestureHandlers.onPointerCancel"
       >
+        <!-- safeContent 只使用 sanitizeBookHtml 的输出，覆盖测试见 render.test.ts。 -->
+        <!-- eslint-disable vue/no-v-html -->
         <div
           ref="contentRef"
           class="epub-page-content"
@@ -20,6 +22,7 @@
           @load.capture="measure"
           v-html="safeContent"
         />
+        <!-- eslint-enable vue/no-v-html -->
       </div>
       <div class="page-vignette" />
       <div
@@ -30,7 +33,7 @@
         v-if="!measured"
         class="measuring-hint"
       >
-        计算页数中...
+        {{ tr('ui.calculating') }}
       </div>
       <template v-if="measured">
         <div
@@ -45,7 +48,7 @@
       v-else
       ref="iframeRef"
       sandbox="allow-same-origin"
-      title="书籍正文"
+      :title="tr('ui.body')"
       class="epub-iframe"
       :srcdoc="iframeHtml"
       @load="onIframeLoad"
@@ -54,6 +57,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { ref, computed } from 'vue'
 import { sanitizeBookHtml } from '@/utils/bookHtml'
 import { useReaderStore } from '@/stores/readerStore'

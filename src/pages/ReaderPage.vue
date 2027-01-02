@@ -5,6 +5,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { useDialog, useMessage } from 'naive-ui'
@@ -29,10 +30,10 @@ const message = useMessage()
 function retrySave(): Promise<boolean> {
   return new Promise(resolve => {
     dialog.warning({
-      title: '阅读记录尚未保存',
-      content: '请检查磁盘空间或数据库是否可写。重试会再次保存进度和未写入的阅读时长。',
-      positiveText: '重试',
-      negativeText: '继续阅读',
+      title: tr('ui.unsaved'),
+      content: tr('ui.saveHint'),
+      positiveText: tr('ui.retry'),
+      negativeText: tr('ui.resume'),
       maskClosable: false, closable: false, closeOnEsc: false,
       onPositiveClick: () => resolve(true),
       onNegativeClick: () => resolve(false),
@@ -69,7 +70,7 @@ onMounted(async () => {
         if (!await tryLeave()) event.preventDefault()
       })
     } catch (error) {
-      message.error('无法监听关窗操作，请先返回书架再退出。' + String(error))
+      message.error(tr('ui.closeError') + String(error))
     }
     if (disposed) { unlisten?.(); return }
   }

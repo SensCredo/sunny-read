@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import { onUnmounted, watch } from 'vue'
 import { problem, retry } from '@/utils/storageNotice'
 import { linkTarget, textIndex } from '@/utils/textAnchor'
@@ -65,7 +66,7 @@ export function useTextLayer(getRoot: () => Element | null | undefined, reveal: 
     if (rect) reveal(rect)
     else if ((target?.note || target?.query) && root.textContent && !notes.loading) {
       // 较旧书籍可能已替换正文，避免把未找到的选区标在其他句子上。
-      problem.value = '当前章节未找到对应原文，请检查书籍版本或重新搜索。'
+      problem.value = tr('ui.locationMissing')
       retry.value = undefined
     }
     function select() {

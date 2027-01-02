@@ -1,7 +1,7 @@
 <template>
   <n-modal
     :show="isOpen"
-    title="搜索书名、作者或正文"
+    :title="tr('ui.searchAll')"
     preset="card"
     style="width: 600px"
     :mask-closable="true"
@@ -11,7 +11,7 @@
       <n-input
         ref="inputRef"
         v-model:value="searchQuery"
-        placeholder="搜索书名、作者或正文..."
+        :placeholder="tr('ui.searchAll')"
         size="large"
         clearable
         @keyup.enter="doSearch"
@@ -31,12 +31,12 @@
           v-else-if="searchQuery && searchResults.length > 0"
           class="result-count"
         >
-          找到 {{ searchResults.length }} 条结果
+          {{ tr('ui.found', [searchResults.length]) }}
         </span>
         <span
           v-else-if="searchQuery && !searching"
           class="no-results"
-        >未找到匹配结果</span>
+        >{{ tr('ui.noResults') }}</span>
       </div>
 
       <div
@@ -50,6 +50,10 @@
           v-for="(result, idx) in searchResults"
           :key="idx"
           class="search-item"
+          role="button"
+          tabindex="0"
+          @keydown.enter.self.prevent="goToResult(result)"
+          @keydown.space.self.prevent="goToResult(result)"
           @click="goToResult(result)"
         >
           <div class="item-header">
@@ -73,6 +77,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import MatchText from './MatchText.vue'
 import { useRouter } from 'vue-router'
@@ -93,7 +98,7 @@ const inputRef = ref<{ focus: () => void } | null>(null)
 const isOpen = computed(() => searchStore.isOpen)
 
 function getBookTitle(bookId: string): string {
-  return bookStore.books.find(b => b.id === bookId)?.title || '未知书籍'
+  return bookStore.books.find(b => b.id === bookId)?.title || tr('common.unknownBook')
 }
 
 let timer: ReturnType<typeof setTimeout>

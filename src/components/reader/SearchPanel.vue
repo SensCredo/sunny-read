@@ -2,7 +2,7 @@
   <div class="search-panel">
     <n-input
       v-model:value="query"
-      placeholder="在当前书中搜索..."
+      :placeholder="tr('ui.inBook')"
       clearable
       :disabled="!readerStore.currentBook"
       @keyup.enter="doSearch"
@@ -28,36 +28,40 @@
     <n-space v-if="results.length">
       <n-button
         size="small"
+        role="button"
+        tabindex="0"
+        @keydown.enter.self.prevent="step(-1)"
+        @keydown.space.self.prevent="step(-1)"
         @click="step(-1)"
       >
-        上一处
+        {{ tr('ui.prevHit') }}
       </n-button>
       <n-button
         size="small"
         @click="step(1)"
       >
-        下一处
+        {{ tr('ui.nextHit') }}
       </n-button>
-      <span v-if="current >= 0">本章 {{ hit + 1 }} / {{ results[current]?.count }}</span>
+      <span v-if="current >= 0">{{ tr('ui.here') }} {{ hit + 1 }} / {{ results[current]?.count }}</span>
     </n-space>
     <div class="search-results">
       <div
         v-if="searching"
         class="search-hint"
       >
-        搜索中...
+        {{ tr('ui.searching') }}
       </div>
       <div
         v-else-if="failed"
         class="search-hint"
       >
-        搜索失败，请检查书籍文件后重试
+        {{ tr('ui.searchError') }}
       </div>
       <div
         v-else-if="results.length === 0 && query.trim()"
         class="search-hint"
       >
-        未找到结果
+        {{ tr('ui.noHits') }}
       </div>
       <div
         v-for="(result, idx) in results"
@@ -77,6 +81,7 @@
 </template>
 
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { ref, computed, onUnmounted } from 'vue'
 import MatchText from '@/components/search/MatchText.vue'
 import { beginSearch, searchBody } from '@/stores/searchStore'
@@ -103,7 +108,7 @@ let searchSeq = 0
 const searchSummary = computed(() => {
   if (searching.value || !query.value.trim() || results.value.length === 0) return ''
   const total = results.value.reduce((acc, r) => acc + r.count, 0)
-  return `共在 ${results.value.length} 章中找到 ${total} 处匹配`
+  return tr('ui.matches', [results.value.length, total])
 })
 
 function onQueryInput(): void {
@@ -134,8 +139,8 @@ async function doSearch(): Promise<void> {
     if (seq !== searchSeq) return
     results.value = report.matches
     failed.value = report.skipped === chapters.length
-    if (report.skipped) notice.value = '有 ' + report.skipped + ' 章无法读取。'
-    if (report.truncated) notice.value += '仅列出前 200 个匹配章节。'
+    if (report.skipped) notice.value = tr('ui.skipped', [report.skipped])
+    if (report.truncated) notice.value += tr('ui.limit')
   } catch (e) {
     if (seq === searchSeq) { failed.value = true; results.value = []; console.error('搜索失败:', e) }
   } finally {
