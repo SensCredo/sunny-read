@@ -1,28 +1,59 @@
 <template>
-  <div class="txt-wrapper" :class="[{ paginated: isPaginated }, `theme-${settings.theme}`]" ref="wrapperRef">
+  <div
+    ref="wrapperRef"
+    class="txt-wrapper"
+    :class="[{ paginated: isPaginated }, `theme-${settings.theme}`]"
+  >
     <template v-if="isPaginated">
-      <div class="page-clip" ref="pageClipRef">
-        <div ref="contentRef" class="txt-page-content" :style="contentStyle">
-          <p v-for="(para, idx) in paragraphs" :key="idx" class="txt-para">{{ para }}</p>
+      <div
+        ref="pageClipRef"
+        class="page-clip"
+        @pointerdown="gestureHandlers.onPointerDown"
+        @pointermove="gestureHandlers.onPointerMove"
+        @pointerup="gestureHandlers.onPointerUp"
+        @pointercancel="gestureHandlers.onPointerCancel"
+      >
+        <div
+          ref="contentRef"
+          class="txt-page-content"
+          :style="contentStyle"
+        >
+          <p class="txt-para">
+            {{ readerStore.content }}
+          </p>
         </div>
       </div>
       <div class="page-vignette" />
-      <div v-if="settings.columnCount === 2" class="book-spine" />
-      <div v-if="!measured" class="measuring-hint">计算页数中...</div>
+      <div
+        v-if="settings.columnCount === 2"
+        class="book-spine"
+      />
+      <div
+        v-if="!measured"
+        class="measuring-hint"
+      >
+        计算页数中...
+      </div>
       <template v-if="measured">
         <div
-          class="flip-gesture-layer"
-          @pointerdown="gestureHandlers.onPointerDown"
-          @pointermove="gestureHandlers.onPointerMove"
-          @pointerup="gestureHandlers.onPointerUp"
-          @pointercancel="gestureHandlers.onPointerCancel"
-        />
-        <div v-if="totalPages > 1" class="page-indicator">{{ pageIndex + 1 }} / {{ totalPages }}</div>
+          v-if="totalPages > 1"
+          class="page-indicator"
+        >
+          {{ pageIndex + 1 }} / {{ totalPages }}
+        </div>
       </template>
     </template>
-    <div v-else ref="scrollRef" class="txt-scroll" :style="readerStyle" @scroll="onScroll">
+    <div
+      v-else
+      ref="scrollRef"
+      class="txt-scroll"
+      :style="readerStyle"
+      @scroll="onScroll"
+    >
       <div :style="contentStyle">
-        <p v-for="(para, idx) in paragraphs" :key="idx" class="txt-para">{{ para }}</p>
+        <p class="txt-para">
+          {{ readerStore.content }}
+        </p>
       </div>
     </div>
   </div>
@@ -67,10 +98,7 @@ const contentStyle = computed(() => ({
   }),
 }))
 
-const paragraphs = computed(() => {
-  if (!readerStore.content) return []
-  return readerStore.content.split(/\n\s*\n/).map(p => p.trim()).filter(p => p.length > 0)
-})
+
 </script>
 
 <style scoped>
@@ -118,10 +146,7 @@ const paragraphs = computed(() => {
     rgba(0,0,0,0.42) 50%, rgba(0,0,0,0.26) 58%, rgba(0,0,0,0.12) 78%, rgba(0,0,0,0) 100%);
 }
 
-.flip-gesture-layer {
-  position: absolute; inset: 0; z-index: 3; cursor: pointer;
-  touch-action: pan-y; user-select: none;
-}
+.page-clip { touch-action: pan-y; user-select: text; overflow: clip; }
 .page-indicator {
   position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
   font-size: 12px; color: var(--reader-text-secondary, #888); opacity: 0.7;

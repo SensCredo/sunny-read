@@ -28,6 +28,10 @@
           <div class="stat-value">{{ finishedCount }}</div>
           <div class="stat-label">{{ t('statistics.booksRead') }}</div>
         </div>
+        <div class="stat-card">
+          <div class="stat-value">{{ statsStore.totalPagesRead }}</div>
+          <div class="stat-label">{{ locale === 'en' ? 'Page turns' : '翻页次数' }}</div>
+        </div>
       </div>
 
       <div class="charts-grid">
@@ -56,7 +60,7 @@ import BookTimeDistribution from '@/components/statistics/BookTimeDistribution.v
 import { useStatisticsStore } from '@/stores/statisticsStore'
 import { useBookStore } from '@/stores/bookStore'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const statsStore = useStatisticsStore()
 const bookStore = useBookStore()
 
@@ -65,8 +69,9 @@ const finishedCount = computed(() =>
 )
 
 function formatDuration(seconds: number): string {
-  const hours = Math.floor(seconds / 3600)
-  const mins = Math.round((seconds % 3600) / 60)
+  const minutes = Math.round(seconds / 60)
+  const hours = Math.floor(minutes / 60)
+  const mins = minutes % 60
   if (hours >= 10) return `${hours}${t('statistics.hourShort')}`
   if (hours > 0) return `${hours}${t('statistics.hourShort')}${mins}${t('statistics.minuteShort')}`
   return `${mins} ${t('statistics.minutes')}`

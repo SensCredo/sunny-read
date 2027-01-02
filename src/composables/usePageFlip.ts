@@ -780,6 +780,9 @@ export function usePageFlip(o: PageFlipOptions) {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
     const el = e.currentTarget as HTMLElement
     const rect = el.getBoundingClientRect()
+    // 鼠标拖动正文用于选字，两侧保留拖动翻页，触屏可滑动整页。
+    if ((e.target as Element)?.closest?.('[data-jump]')) return
+    if (e.pointerType === 'mouse' && e.clientX > rect.left + 24 && e.clientX < rect.right - 24) return
     g = {
       id: e.pointerId,
       sx: e.clientX,

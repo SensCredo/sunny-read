@@ -57,7 +57,9 @@ const preview = computed(() => {
   return text.slice(0, 500) + (text.length > 500 ? '\n...' : '')
 })
 
+const exporting = ref(false)
 async function doExport(): Promise<void> {
+  if (exporting.value) return
   const bid = scope.value === 'current' ? props.bookId : undefined
   const content = noteStore.exportNotes(bid, format.value)
 
@@ -65,16 +67,18 @@ async function doExport(): Promise<void> {
   const ext = extMap[format.value]
 
   try {
+    exporting.value = true
     if (await invoke<boolean>('export_text', { extension: ext, content, preferences: false })) message.success('笔记已导出')
   } catch (e) {
     message.error(String(e))
-  }
+  } finally { exporting.value = false }
 }
 
 async function copyToClipboard(): Promise<void> {
   const bid = scope.value === 'current' ? props.bookId : undefined
   const content = noteStore.exportNotes(bid, format.value)
-  await navigator.clipboard.writeText(content)
+  try { await navigator.clipboard.writeText(content); message.success('已复制') }
+  catch (e) { message.error('复制失败。' + String(e)) }
 }
 </script>
 

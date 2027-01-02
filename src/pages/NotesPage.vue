@@ -12,8 +12,13 @@
             size="small"
             style="width: 200px"
           />
-          <n-button secondary @click="showExport = true">
-            <template #icon><n-icon><DownloadOutline /></n-icon></template>
+          <n-button
+            secondary
+            @click="showExport = true"
+          >
+            <template #icon>
+              <n-icon><DownloadOutline /></n-icon>
+            </template>
             导出
           </n-button>
         </div>
@@ -28,13 +33,15 @@
       <n-modal
         v-if="editingNote"
         :show="!!editingNote"
-        @update:show="editingNote = null"
         title="编辑笔记"
         preset="card"
         style="width: 440px"
+        @update:show="editingNote = null"
       >
         <div class="edit-note-dialog">
-          <p class="highlight-preview">「{{ editingNote.text }}」</p>
+          <p class="highlight-preview">
+            「{{ editingNote.text }}」
+          </p>
           <n-input
             v-model:value="editNoteText"
             type="textarea"
@@ -42,14 +49,24 @@
             :rows="4"
           />
           <div class="edit-actions">
-            <n-button @click="editingNote = null">取消</n-button>
-            <n-button type="primary" @click="saveNote">保存</n-button>
+            <n-button @click="editingNote = null">
+              取消
+            </n-button>
+            <n-button
+              type="primary"
+              @click="saveNote"
+            >
+              保存
+            </n-button>
           </div>
         </div>
       </n-modal>
     </div>
 
-    <NoteExportDialog v-model:show="showExport" :book-id="filterBookId || undefined" />
+    <NoteExportDialog
+      v-model:show="showExport"
+      :book-id="filterBookId || undefined"
+    />
   </DefaultLayout>
 </template>
 
@@ -86,8 +103,7 @@ function handleEdit(note: Highlight): void {
 
 async function saveNote(): Promise<void> {
   if (!editingNote.value) return
-  await noteStore.updateHighlightNote(editingNote.value.id, editNoteText.value)
-  editingNote.value = null
+  if (await noteStore.updateHighlightNote(editingNote.value.id, editNoteText.value)) editingNote.value = null
 }
 
 async function handleDelete(id: string): Promise<void> {

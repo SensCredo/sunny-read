@@ -1,5 +1,5 @@
 <template>
-  <!-- 翻页模式下整屏左右均为翻页热区（含章节边界自动跨章），不再叠加章导航 -->
+  <!-- 分页模式使用两侧翻页热区和触摸滑动，正文可选字 -->
   <div v-if="!paginated" class="page-navigation">
     <div v-if="hasPrev" class="nav-area nav-prev" title="上一章" @click="$emit('prev')">
       <n-icon size="22" class="nav-icon">

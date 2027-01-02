@@ -16,7 +16,7 @@ export function useIdleDetection(timeoutMs = 3 * 60 * 1000) {
     timer = setTimeout(() => { isIdle.value = true }, timeoutMs)
   }
 
-  const events = ['mousemove', 'mousedown', 'keydown', 'wheel', 'touchstart'] as const
+  const events = ['mousemove', 'mousedown', 'keydown', 'wheel', 'touchstart', 'reader-activity'] as const
 
   onMounted(() => {
     for (const e of events) window.addEventListener(e, notifyActivity, { passive: true })

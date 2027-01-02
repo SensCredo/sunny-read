@@ -10,6 +10,9 @@ const BOOKS: &str = "SELECT id,title,author,cover_path AS coverPath,file_path AS
 
 fn statement(name: &str) -> Result<String, String> {
     let sql = match name {
+        "categories" => "SELECT id,name FROM categories ORDER BY name",
+        "assignments" => "SELECT book_id AS bookId,category_id AS categoryId FROM book_categories",
+        "deleteCategory" => "DELETE FROM categories WHERE id=?",
         "books" => return Ok(format!("{BOOKS} ORDER BY last_read DESC")),
         "book" => return Ok(format!("{BOOKS} WHERE id=?")),
         "editBook" => "UPDATE books SET title=coalesce(?,title),author=coalesce(?,author),
@@ -40,7 +43,7 @@ fn statement(name: &str) -> Result<String, String> {
     Ok(sql.into())
 }
 
-fn decode(row: SqliteRow) -> sqlx::Result<Value> {
+pub(super) fn decode(row: SqliteRow) -> sqlx::Result<Value> {
     let mut object = Map::new();
     for (i, column) in row.columns().iter().enumerate() {
         let raw = row.try_get_raw(i)?;
@@ -84,6 +87,11 @@ pub(super) async fn run(
             Value::Number(n) => query.bind(n.as_f64()),
             _ => return Err("不支持的书库参数".into()),
         }
+    }
+    if sql.starts_with("UPDATE ") || sql.starts_with("DELETE ") {
+        let result=query.execute(pool).await.map_err(|e|e.to_string())?;
+        if result.rows_affected()==0{return Err("记录已不存在，请重新加载".into());}
+        return Ok(Vec::new());
     }
     query
         .try_map(decode)

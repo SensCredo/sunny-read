@@ -39,13 +39,13 @@ pub(super) fn check_book(path: &Path, expected: &str) -> Result<PathBuf, String>
 
 // 重启后仅恢复该书在本地库登记的规范路径，不向 WebView 开放整个父目录。
 pub async fn registered(library: &Library, path: &str, expected: &str) -> Result<PathBuf, String> {
-    let found: Option<String> = sqlx::query_scalar("SELECT format FROM books WHERE file_path=?")
+    let found: Option<String> = sqlx::query_scalar("SELECT format FROM books WHERE file_path=? AND id NOT IN (SELECT book_id FROM pending_paths)")
         .bind(path)
         .fetch_optional(library.pool()?)
         .await
         .map_err(|e| e.to_string())?;
     if found.as_deref() != Some(expected) {
-        return Err("书籍未登记或格式不匹配".into());
+        return Err("请在书库管理中重新关联原书，或检查书籍格式".into());
     }
     check_book(Path::new(path), expected)
 }

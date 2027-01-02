@@ -1,3 +1,4 @@
+import { report } from '@/utils/storageNotice'
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { Highlight } from '@/types'
@@ -6,6 +7,8 @@ import * as notesQueries from '@/db/queries/notes'
 
 export const useNoteStore = defineStore('note', () => {
   const highlights = ref<Highlight[]>([])
+  let generation = 0
+  const saving = ref(false)
   const loading = ref(false)
 
   const currentBookHighlights = computed(() => {
@@ -28,26 +31,30 @@ export const useNoteStore = defineStore('note', () => {
   )
 
   async function loadBookHighlights(bookId: string): Promise<void> {
+    const seq = ++generation
     loading.value = true
     try {
       const db = await getDb()
-      highlights.value = await notesQueries.getHighlightsByBookId(db, bookId)
+      const rows = await notesQueries.getHighlightsByBookId(db, bookId)
+      if (seq === generation) highlights.value = rows
     } catch (e) {
-      console.error('Failed to load highlights:', e)
+      if (seq === generation) report('加载笔记失败', e, () => loadBookHighlights(bookId))
     } finally {
-      loading.value = false
+      if (seq === generation) loading.value = false
     }
   }
 
   async function loadAllHighlights(): Promise<void> {
+    const seq = ++generation
     loading.value = true
     try {
       const db = await getDb()
-      highlights.value = await notesQueries.getAllHighlights(db)
+      const rows = await notesQueries.getAllHighlights(db)
+      if (seq === generation) highlights.value = rows
     } catch (e) {
-      console.error('Failed to load highlights:', e)
+      if (seq === generation) report('加载笔记失败', e, loadAllHighlights)
     } finally {
-      loading.value = false
+      if (seq === generation) loading.value = false
     }
   }
 
@@ -70,7 +77,9 @@ export const useNoteStore = defineStore('note', () => {
     }
   }
 
-  async function updateHighlightNote(id: string, note: string, color?: string): Promise<void> {
+  async function updateHighlightNote(id: string, note: string, color?: string): Promise<boolean> {
+    if (saving.value) return false
+    saving.value = true
     try {
       const db = await getDb()
       const partial: Partial<Highlight> = { note }
@@ -80,9 +89,11 @@ export const useNoteStore = defineStore('note', () => {
       if (idx >= 0) {
         highlights.value[idx] = { ...highlights.value[idx], ...partial, updatedAt: new Date().toISOString() }
       }
+      return true
     } catch (e) {
-      console.error('Failed to update highlight:', e)
-    }
+      report('保存失败，草稿已保留', e)
+      return false
+    } finally { saving.value = false }
   }
 
   async function deleteHighlight(id: string): Promise<void> {
@@ -91,7 +102,7 @@ export const useNoteStore = defineStore('note', () => {
       await notesQueries.deleteHighlight(db, id)
       highlights.value = highlights.value.filter(h => h.id !== id)
     } catch (e) {
-      console.error('Failed to delete highlight:', e)
+      report('删除失败', e)
     }
   }
 
@@ -132,7 +143,7 @@ export const useNoteStore = defineStore('note', () => {
   }
 
   return {
-    highlights, loading, currentBookHighlights, highlightsByBook, highlightsWithNote,
+    highlights, saving, loading, currentBookHighlights, highlightsByBook, highlightsWithNote,
     loadBookHighlights, loadAllHighlights, addHighlight, updateHighlightNote, deleteHighlight,
     exportNotes,
   }

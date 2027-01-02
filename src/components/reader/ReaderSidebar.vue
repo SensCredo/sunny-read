@@ -2,22 +2,36 @@
   <n-drawer
     :show="readerStore.sidebarOpen"
     :width="320"
+    :show-mask="readerStore.sidebarTab !== 'search'"
+    :trap-focus="readerStore.sidebarTab !== 'search'"
     placement="right"
     @update:show="readerStore.sidebarOpen = $event"
   >
-    <n-drawer-content title="导航" closable>
+    <n-drawer-content
+      title="导航"
+      closable
+    >
       <n-tabs
         v-model:value="readerStore.sidebarTab"
         type="line"
         size="small"
       >
-        <n-tab-pane name="toc" tab="目录">
+        <n-tab-pane
+          name="toc"
+          tab="目录"
+        >
           <TocPanel />
         </n-tab-pane>
-        <n-tab-pane name="search" tab="搜索">
+        <n-tab-pane
+          name="search"
+          tab="搜索"
+        >
           <SearchPanel />
         </n-tab-pane>
-        <n-tab-pane name="bookmarks" tab="书签">
+        <n-tab-pane
+          name="bookmarks"
+          tab="书签"
+        >
           <BookmarkPanel />
         </n-tab-pane>
       </n-tabs>

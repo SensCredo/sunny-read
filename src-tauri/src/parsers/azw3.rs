@@ -259,7 +259,7 @@ fn clean_heading_title(raw: &str) -> String {
 // Decoded book
 // ---------------------------------------------------------------------------
 
-struct Azw3Book {
+pub(crate) struct Azw3Book {
     text: String,
     exth: Vec<ExthRecord>,
     /// `<img src>` values in order of first appearance
@@ -271,7 +271,7 @@ struct Azw3Book {
 }
 
 impl Azw3Book {
-    fn load(file_path: &Path) -> Result<Azw3Book, String> {
+    pub(crate) fn load(file_path: &Path) -> Result<Azw3Book, String> {
         let data = limits::file(file_path, limits::FILE)?;
         let pdb = PdbFile::parse(&data)?;
         let record0 = pdb.record(&data, 0)?;
@@ -633,13 +633,20 @@ impl Azw3Parser {
     }
 
     pub fn read_chapter(file_path: &Path, href: &str, images: Option<&mut limits::Images>) -> Result<String, String> {
+        let mut book = Azw3Book::load(file_path)?;
+        book.chapter(file_path, href, images)
+    }
+}
+
+impl Azw3Book {
+    pub(crate) fn chapter(&mut self, file_path: &Path, href: &str, images: Option<&mut limits::Images>) -> Result<String, String> {
+        let book = self;
         let parts: Vec<&str> = href.split(':').collect();
         if parts.len() != 3 || parts[0] != "range" {
             return Err(format!("Invalid AZW3 chapter href: {}", href));
         }
         let start: usize = parts[1].parse().map_err(|_| "Bad range start".to_string())?;
         let end: usize = parts[2].parse().map_err(|_| "Bad range end".to_string())?;
-        let mut book = Azw3Book::load(file_path)?;
         // clamp to char boundaries: chapter ranges were computed from the same
         // stream, but stale ranges (e.g. from books imported before a
         // decompression fix) may land mid-character and panic on slicing
@@ -654,6 +661,9 @@ impl Azw3Parser {
         book.render_chapter(slice,images)
     }
 
+}
+
+impl Azw3Parser {
     pub fn extract_cover(file_path: &Path) -> Result<String, String> {
         let mut book = Azw3Book::load(file_path)?;
         book.collect_images(file_path)?;

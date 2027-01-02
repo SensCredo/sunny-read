@@ -6,6 +6,8 @@ use tauri::Manager;
 use tokio::sync::OnceCell;
 
 pub mod queries;
+pub mod backup;
+pub mod manage;
 #[cfg(test)]
 mod tests;
 
@@ -48,7 +50,7 @@ async fn open(path: &Path) -> sqlx::Result<SqlitePool> {
     SqlitePool::connect_with(options.foreign_keys(true)).await
 }
 
-async fn migrate(
+pub(crate) async fn migrate(
     conn: &mut SqliteConnection,
     checkpoint: impl Fn(&str) -> sqlx::Result<()>,
 ) -> sqlx::Result<()> {
@@ -111,8 +113,10 @@ async fn migrate(
     if let Err(error) = tx.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_reading_stats_book_date ON reading_stats(book_id,date)").await {
         if !error.as_database_error().is_some_and(|e| e.is_unique_violation()) { return Err(error); }
     }
-    if let Err(error) = tx.execute("CREATE VIRTUAL TABLE IF NOT EXISTS search_index USING fts5(book_id,chapter_id,content,tokenize='unicode61')").await {
-        if !error.to_string().contains("no such module: fts5") { return Err(error); }
+    if tx.execute("CREATE VIRTUAL TABLE IF NOT EXISTS body_fts USING fts5(bid UNINDEXED,cid UNINDEXED,stamp UNINDEXED,body,tokenize='trigram')").await.is_ok() {
+        tx.execute("CREATE TRIGGER IF NOT EXISTS clear_body_index BEFORE DELETE ON books BEGIN DELETE FROM body_fts WHERE bid=OLD.id; END").await?;
+    } else {
+        tx.execute("DROP TRIGGER IF EXISTS clear_body_index").await?;
     }
     tx.commit().await
 }

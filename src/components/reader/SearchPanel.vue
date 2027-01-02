@@ -12,20 +12,65 @@
         <n-icon><SearchOutline /></n-icon>
       </template>
     </n-input>
-    <div class="search-summary" v-if="searchSummary">{{ searchSummary }}</div>
-    <div v-if="notice" class="search-summary" role="status">{{ notice }}</div>
+    <div
+      v-if="searchSummary"
+      class="search-summary"
+    >
+      {{ searchSummary }}
+    </div>
+    <div
+      v-if="notice"
+      class="search-summary"
+      role="status"
+    >
+      {{ notice }}
+    </div>
+    <n-space v-if="results.length">
+      <n-button
+        size="small"
+        @click="step(-1)"
+      >
+        上一处
+      </n-button>
+      <n-button
+        size="small"
+        @click="step(1)"
+      >
+        下一处
+      </n-button>
+      <span v-if="current >= 0">本章 {{ hit + 1 }} / {{ results[current]?.count }}</span>
+    </n-space>
     <div class="search-results">
-      <div v-if="searching" class="search-hint">搜索中...</div>
-      <div v-else-if="failed" class="search-hint">搜索失败，请检查书籍文件后重试</div>
-      <div v-else-if="results.length === 0 && query.trim()" class="search-hint">未找到结果</div>
+      <div
+        v-if="searching"
+        class="search-hint"
+      >
+        搜索中...
+      </div>
+      <div
+        v-else-if="failed"
+        class="search-hint"
+      >
+        搜索失败，请检查书籍文件后重试
+      </div>
+      <div
+        v-else-if="results.length === 0 && query.trim()"
+        class="search-hint"
+      >
+        未找到结果
+      </div>
       <div
         v-for="(result, idx) in results"
         :key="idx"
         class="search-result-item"
-        @click="goToChapter(result.chapterId)"
+        @click="jump(idx, 0)"
       >
         <span class="result-chapter">{{ result.chapterTitle }}</span>
-        <MatchText class="result-text" :text="result.snippet" :query="query" />
+        <MatchText
+          class="result-text"
+          :text="result.snippet"
+          :query="query"
+        />
       </div>
     </div>
   </div>
@@ -34,7 +79,7 @@
 <script setup lang="ts">
 import { ref, computed, onUnmounted } from 'vue'
 import MatchText from '@/components/search/MatchText.vue'
-import { invoke } from '@tauri-apps/api/core'
+import { beginSearch, searchBody } from '@/stores/searchStore'
 import { SearchOutline } from '@vicons/ionicons5'
 import { useReaderStore } from '@/stores/readerStore'
 
@@ -62,6 +107,9 @@ const searchSummary = computed(() => {
 })
 
 function onQueryInput(): void {
+  if (searching.value) void beginSearch().catch(() => {})
+  current.value = -1
+  readerStore.locate(null)
   searchSeq++
   notice.value = ''
   failed.value = false
@@ -81,13 +129,8 @@ async function doSearch(): Promise<void> {
   const seq = ++searchSeq
   searching.value = true
   try {
-    const chapters = readerStore.flatToc.map(c => ({ id: c.id, href: c.href, title: c.title }))
-    const report = await invoke<{ matches: ChapterMatch[]; skipped: number; truncated: boolean }>('search_book', {
-      filePath: readerStore.currentBook.filePath,
-      format: readerStore.currentBook.format,
-      query: q,
-      chapters,
-    })
+    const chapters = readerStore.flatToc
+    const report = await searchBody(readerStore.currentBook.id, q, await beginSearch(), readerStore.rawMarkdown)
     if (seq !== searchSeq) return
     results.value = report.matches
     failed.value = report.skipped === chapters.length
@@ -100,11 +143,29 @@ async function doSearch(): Promise<void> {
   }
 }
 
-function goToChapter(chapterId: string): void {
-  void readerStore.goToBookmark(chapterId, 0)
+const current = ref(-1)
+const hit = ref(0)
+function step(dir: number) {
+  const items = results.value
+  let i = current.value
+  let j = hit.value + dir
+  if (i < 0 || j < 0 || j >= items[i].count) {
+    i = i < 0 ? (dir > 0 ? 0 : items.length - 1) : (i + dir + items.length) % items.length
+    j = dir > 0 ? 0 : items[i].count - 1
+  }
+  void jump(i, j)
+}
+async function jump(i: number, j: number) {
+  const seq = searchSeq
+  const id = results.value[i].chapterId
+  if (readerStore.currentChapter?.id !== id || readerStore.isLoading) await readerStore.goToBookmark(id, 0)
+  if (readerStore.currentChapter?.id !== id || seq !== searchSeq) return
+  current.value = i
+  hit.value = j
+  readerStore.locate({ query: query.value.trim(), index: j })
 }
 
-onUnmounted(() => { searchSeq++; if (debounceTimer) clearTimeout(debounceTimer) })
+onUnmounted(() => { if (searching.value) void beginSearch().catch(() => {}); searchSeq++; if (debounceTimer) clearTimeout(debounceTimer) })
 </script>
 
 <style scoped>

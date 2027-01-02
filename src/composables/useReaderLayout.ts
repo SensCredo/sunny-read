@@ -1,6 +1,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useReaderStore } from '@/stores/readerStore'
 import { parseBookmarkPosition } from '@/utils/bookmark'
+import { useTextLayer } from './useTextLayer'
 import { usePageFlip } from './usePageFlip'
 import { onReaderFlip, onFinishReaderFlip } from './readerBus'
 import { READER_BG, bookPercentage } from './readerTheme'
@@ -31,11 +32,33 @@ export function useReaderLayout(scroller: () => Element | null | undefined) {
     if (height > 0) savePosition(Math.min(1, Math.max(0, el.scrollTop / height)), Math.floor(el.scrollTop))
   }
 
+  const paint = useTextLayer(() => {
+    if (isPaginated.value) return contentRef.value
+    const el = scroller()
+    return el?.ownerDocument === document ? el : el?.ownerDocument.body
+  }, rect => {
+    const el = contentRef.value
+    if (isPaginated.value && el && pageClipRef.value) {
+      const width = pageClipRef.value.clientWidth
+      const page = Math.floor((rect.left - el.getBoundingClientRect().left) / width)
+      pageIndex.value = Math.max(0, Math.min(page, totalPages.value - 1))
+      el.style.transform = 'translateX(-' + pageIndex.value * width + 'px)'
+      savePosition(pageIndex.value / Math.max(1, totalPages.value - 1))
+    } else {
+      const scroll = scroller()
+      if (!scroll) return
+      const top = scroll.ownerDocument === document ? scroll.getBoundingClientRect().top : 0
+      scroll.scrollTop += rect.top - top - 80
+      onScroll()
+    }
+  })
+
   function restoreScroll() {
     const el = scroller()
     if (!el) return
     const frac = parseBookmarkPosition(reader.position.cfi)
     el.scrollTop = frac == null ? reader.position.characterOffset : frac * Math.max(0, el.scrollHeight - el.clientHeight)
+    paint()
   }
 
   function measure() {
@@ -50,6 +73,7 @@ export function useReaderLayout(scroller: () => Element | null | undefined) {
     pageIndex.value = Math.round(frac * (totalPages.value - 1))
     el.style.transition = 'none'
     el.style.transform = 'translateX(-' + pageIndex.value * width + 'px)'
+    paint()
   }
 
   const { flipTo, flush, cancel, gestureHandlers } = usePageFlip({
@@ -62,7 +86,11 @@ export function useReaderLayout(scroller: () => Element | null | undefined) {
     dark: () => reader.settings.theme === 'dark',
     theme: () => reader.settings.theme,
     setPage: p => { pageIndex.value = p },
-    savePos: () => savePosition(pageIndex.value / Math.max(1, totalPages.value - 1)),
+    savePos: () => {
+      reader.target = null
+      savePosition(pageIndex.value / Math.max(1, totalPages.value - 1))
+      reader.recordFlip()
+    },
     getPage: () => pageIndex.value,
     getTotalPages: () => totalPages.value,
     onBoundaryFlip: dir => dir < 0 ? reader.navigatePrev() : reader.navigateNext(),

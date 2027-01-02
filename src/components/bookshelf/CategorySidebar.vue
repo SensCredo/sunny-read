@@ -5,6 +5,7 @@
       :options="categoryOptions"
       @update:value="onSelect"
     />
+    <GroupsPanel />
     <n-divider style="margin: 8px 0" />
     <div class="sidebar-stats">
       <p class="stats-title">书库统计</p>
@@ -29,6 +30,7 @@
 </template>
 
 <script setup lang="ts">
+import GroupsPanel from './GroupsPanel.vue'
 import { ref, h } from 'vue'
 import { NIcon } from 'naive-ui'
 import {

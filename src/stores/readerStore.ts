@@ -32,6 +32,19 @@ export const useReaderStore = defineStore('reader', () => {
   const saveError = ref('')
   let requestId = 0
   let pendingSave = Promise.resolve()
+  const selection = ref<{ x: number; y: number; start: number; text: string; chapterId: string } | null>(null)
+  const returnPoint = ref<{ chapterId: string; frac: number | null } | null>(null)
+  type Target = { query?: string; index?: number; note?: string; fragment?: string }
+  const target = ref<Target | null>(null)
+  const rawMarkdown = ref(false)
+  const markdown = computed(() => /\.(md|markdown)$/i.test(currentBook.value?.filePath ?? ''))
+  function locate(value: Target | null) {
+    target.value = value
+    seekTick.value++
+  }
+  function recordFlip() {
+    if (currentBook.value && isReaderOpen.value) void statistics.recordReadingSession(currentBook.value.id, 0, 1)
+  }
   const seekTick = ref(0)
   let saveTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -94,6 +107,10 @@ export const useReaderStore = defineStore('reader', () => {
       return false
     }
     loadError.value = ''
+    target.value = null
+    rawMarkdown.value = false
+    returnPoint.value = null
+    selection.value = null
     currentBook.value = null
     toc.value = []
     currentChapter.value = null
@@ -112,8 +129,10 @@ export const useReaderStore = defineStore('reader', () => {
     isLoading.value = true
     loadError.value = ''
     try {
-      const result = await invoke<ChapterContent>('read_chapter', { filePath: book.filePath, format: book.format, href: chapter.href })
+      const result = await invoke<ChapterContent>('read_chapter', { filePath: book.filePath, format: book.format, href: chapter.href, raw: rawMarkdown.value })
       if (request !== requestId) return
+      target.value = null
+      selection.value = null
       currentChapter.value = chapter
       content.value = result.content
       images.value = result.images ?? []
@@ -135,12 +154,18 @@ export const useReaderStore = defineStore('reader', () => {
   }
 
   async function navigateNext() {
-    if (hasNextChapter.value) await loadChapterContent(flatToc.value[currentChapterIndex.value + 1], 0)
+    if (!isLoading.value && hasNextChapter.value) {
+      const next = flatToc.value[currentChapterIndex.value + 1]
+      await loadChapterContent(next, 0)
+      if (currentChapter.value?.id === next.id && !loadError.value) recordFlip()
+    }
   }
 
   async function navigatePrev() {
-    if (hasPrevChapter.value) {
-      await loadChapterContent(flatToc.value[currentChapterIndex.value - 1], settings.value.readingMode === 'paginated' ? 1 : 0)
+    if (!isLoading.value && hasPrevChapter.value) {
+      const next = flatToc.value[currentChapterIndex.value - 1]
+      await loadChapterContent(next, settings.value.readingMode === 'paginated' ? 1 : 0)
+      if (currentChapter.value?.id === next.id && !loadError.value) recordFlip()
     }
   }
 
@@ -159,6 +184,7 @@ export const useReaderStore = defineStore('reader', () => {
   }
 
   async function goToBookmark(chapterId: string | null, frac: number | null): Promise<void> {
+    target.value = null
     const chapter = (chapterId && flatToc.value.find(c => c.id === chapterId)) || flatToc.value[0]
     if (!chapter) return
     const ratio = Math.min(1, Math.max(0, frac ?? 0))
@@ -204,7 +230,7 @@ export const useReaderStore = defineStore('reader', () => {
   }
 
   return {
-    currentBook, toc, currentChapter, position, settings, content, images, closing, isLoading, isReaderOpen,
+    selection, returnPoint, target, locate, recordFlip, markdown, rawMarkdown, currentBook, toc, currentChapter, position, settings, content, images, closing, isLoading, isReaderOpen,
     sidebarOpen, sidebarTab, loadError, saveError, seekTick, currentChapterIndex, hasNextChapter,
     hasPrevChapter, flatToc, openBook, closeBook, loadChapterContent, navigateNext, navigatePrev,
     setPosition, seekToRatio, goToBookmark, updateSettings, toggleSidebar, flushProgress,

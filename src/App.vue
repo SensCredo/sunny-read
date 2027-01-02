@@ -3,6 +3,7 @@
     <n-message-provider>
       <n-dialog-provider>
         <n-notification-provider>
+          <StorageNotice />
           <router-view />
         </n-notification-provider>
       </n-dialog-provider>
@@ -11,6 +12,7 @@
 </template>
 
 <script setup lang="ts">
+import StorageNotice from '@/components/common/StorageNotice.vue'
 import { darkTheme, zhCN, dateZhCN, enUS, dateEnUS } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
 import { useThemeStore } from '@/stores/themeStore'

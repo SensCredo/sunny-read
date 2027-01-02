@@ -1,3 +1,4 @@
+import { report } from '@/utils/storageNotice'
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { Book, SortOptions, BooksFilter } from '@/types'
@@ -15,8 +16,14 @@ export const useBookStore = defineStore('book', () => {
   const searchQuery = ref('')
   const lastImportError = ref('')
 
+  const group = ref('')
+  const assignments = ref<{ bookId: string; categoryId: string }[]>([])
   const filteredBooks = computed(() => {
     let result = [...books.value]
+    if (group.value) {
+      const selected = new Set(assignments.value.filter(a => a.categoryId === group.value).map(a => a.bookId))
+      result = result.filter(b => selected.has(b.id))
+    }
     if (searchQuery.value) {
       const q = searchQuery.value.toLowerCase()
       result = result.filter(
@@ -60,7 +67,13 @@ export const useBookStore = defineStore('book', () => {
     } finally { loading.value = false }
   }
 
+  const importingPaths = new Set<string>()
   async function importBook(filePath: string): Promise<Book | null> {
+    if (importingPaths.has(filePath)) {
+      lastImportError.value = '此文件正在导入'
+      return null
+    }
+    importingPaths.add(filePath)
     try {
       const db = await getDb()
       const book = await bookQueries.importBook(db, filePath)
@@ -71,7 +84,7 @@ export const useBookStore = defineStore('book', () => {
       lastImportError.value = msg
       console.error('Import failed:', filePath, msg)
       return null
-    }
+    } finally { importingPaths.delete(filePath) }
   }
 
   async function importBatch(paths: string[]): Promise<number> {
@@ -93,12 +106,12 @@ export const useBookStore = defineStore('book', () => {
       const db = await getDb(); await bookQueries.updateBook(db, id, partial)
       const idx = books.value.findIndex(b => b.id === id)
       if (idx >= 0) books.value[idx] = { ...books.value[idx], ...partial }
-    } catch (e) { console.error('Failed to update book:', e) }
+    } catch (e) { report('书籍信息保存失败', e, () => updateBookMeta(id, partial)) }
   }
 
   function setSort(field: SortOptions['field'], direction: SortOptions['direction']): void { currentSort.value = { field, direction } }
   function setFilter(filter: BooksFilter): void { currentFilter.value = filter }
   function setSearchQuery(query: string): void { searchQuery.value = query }
 
-  return { books, loading, loadError, importing, importProgress, lastImportError, currentFilter, currentSort, searchQuery, filteredBooks, recentBooks, getBookById, loadBooks, importBook, importBatch, deleteBook, updateBookMeta, setSort, setFilter, setSearchQuery }
+  return { group, assignments, books, loading, loadError, importing, importProgress, lastImportError, currentFilter, currentSort, searchQuery, filteredBooks, recentBooks, getBookById, loadBooks, importBook, importBatch, deleteBook, updateBookMeta, setSort, setFilter, setSearchQuery }
 })

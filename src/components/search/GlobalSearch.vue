@@ -1,17 +1,17 @@
 <template>
   <n-modal
     :show="isOpen"
-    @update:show="close"
-    title="搜索书名或作者"
+    title="搜索书名、作者或正文"
     preset="card"
     style="width: 600px"
     :mask-closable="true"
+    @update:show="close"
   >
     <div class="global-search">
       <n-input
         ref="inputRef"
         v-model:value="searchQuery"
-        placeholder="搜索书名或作者..."
+        placeholder="搜索书名、作者或正文..."
         size="large"
         clearable
         @keyup.enter="doSearch"
@@ -23,13 +23,28 @@
       </n-input>
 
       <div class="search-status">
-        <n-spin v-if="searching" size="small" />
-        <span v-else-if="searchQuery && searchResults.length > 0" class="result-count">
+        <n-spin
+          v-if="searching"
+          size="small"
+        />
+        <span
+          v-else-if="searchQuery && searchResults.length > 0"
+          class="result-count"
+        >
           找到 {{ searchResults.length }} 条结果
         </span>
-        <span v-else-if="searchQuery && !searching" class="no-results">未找到匹配结果</span>
+        <span
+          v-else-if="searchQuery && !searching"
+          class="no-results"
+        >未找到匹配结果</span>
       </div>
 
+      <div
+        v-if="searchStore.status"
+        role="status"
+      >
+        {{ searchStore.status }}
+      </div>
       <div class="search-results">
         <div
           v-for="(result, idx) in searchResults"
@@ -38,11 +53,19 @@
           @click="goToResult(result)"
         >
           <div class="item-header">
-            <n-tag :bordered="false" size="tiny" type="info">
+            <n-tag
+              :bordered="false"
+              size="tiny"
+              type="info"
+            >
               {{ getBookTitle(result.bookId) }}
             </n-tag>
           </div>
-          <MatchText class="item-snippet" :text="result.text" :query="searchQuery" />
+          <MatchText
+            class="item-snippet"
+            :text="result.text"
+            :query="searchQuery"
+          />
         </div>
       </div>
     </div>
@@ -63,8 +86,8 @@ const searchStore = useSearchStore()
 const bookStore = useBookStore()
 
 const searchQuery = ref('')
-const searchResults = ref<SearchResult[]>([])
-const searching = ref(false)
+const searchResults = computed(() => searchStore.results)
+const searching = computed(() => searchStore.searching)
 const inputRef = ref<{ focus: () => void } | null>(null)
 
 const isOpen = computed(() => searchStore.isOpen)
@@ -73,49 +96,25 @@ function getBookTitle(bookId: string): string {
   return bookStore.books.find(b => b.id === bookId)?.title || '未知书籍'
 }
 
-async function doSearch(): Promise<void> {
-  if (!searchQuery.value.trim()) return
-  searching.value = true
-  try {
-    // Client-side search across book titles and authors
-    const q = searchQuery.value.trim().toLowerCase()
-    const results: SearchResult[] = []
-
-    for (const book of bookStore.books) {
-      if (book.title.toLowerCase().includes(q) || book.author.toLowerCase().includes(q)) {
-        results.push({
-          bookId: book.id,
-          chapterId: '',
-          text: `${book.title} - ${book.author}`,
-          contextBefore: '',
-          contextAfter: '',
-          position: 0,
-        })
-      }
-    }
-
-    searchResults.value = results
-  } finally {
-    searching.value = false
-  }
+let timer: ReturnType<typeof setTimeout>
+function doSearch() {
+  clearTimeout(timer)
+  void searchStore.search(searchQuery.value.trim())
 }
-
-function onInputChange(): void {
-  if (searchQuery.value.trim()) {
-    doSearch()
-  } else {
-    searchResults.value = []
-  }
+function onInputChange() {
+  searchStore.cancel()
+  clearTimeout(timer)
+  timer = setTimeout(doSearch, 350)
 }
-
-function goToResult(result: SearchResult): void {
+function goToResult(result: SearchResult) {
+  const query = result.chapterId ? { chapter: result.chapterId, hit: searchQuery.value.trim() } : {}
   close()
-  router.push(`/reader/${result.bookId}`)
+  void router.push({ path: '/reader/' + result.bookId, query })
 }
-
-function close(): void {
+function close() {
+  clearTimeout(timer)
+  searchStore.cancel()
   searchStore.isOpen = false
-  searchResults.value = []
   searchQuery.value = ''
 }
 
@@ -123,7 +122,8 @@ function close(): void {
 function onKeydown(e: KeyboardEvent): void {
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'F') {
     e.preventDefault()
-    searchStore.isOpen = !searchStore.isOpen
+    if (isOpen.value) close()
+    else searchStore.isOpen = true
   }
 }
 
@@ -132,6 +132,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  close()
   window.removeEventListener('keydown', onKeydown)
 })
 </script>

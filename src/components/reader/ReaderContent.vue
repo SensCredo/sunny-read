@@ -1,6 +1,6 @@
 <template>
   <div class="reader-content">
-    <EpubRenderer v-if="readerStore.currentBook?.format === 'epub' || readerStore.currentBook?.format === 'azw3'" />
+    <EpubRenderer v-if="(readerStore.markdown && !readerStore.rawMarkdown) || readerStore.currentBook?.format === 'epub' || readerStore.currentBook?.format === 'azw3'" />
     <TxtRenderer v-else-if="readerStore.currentBook?.format === 'txt'" />
     <div v-else class="unsupported">
       <p>暂不支持此格式</p>

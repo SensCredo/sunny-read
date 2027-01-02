@@ -1,24 +1,55 @@
 <template>
-  <div class="epub-wrapper" :class="[{ paginated: isPaginated }, `theme-${s.theme}`]" ref="wrapperRef">
+  <div
+    ref="wrapperRef"
+    class="epub-wrapper"
+    :class="[{ paginated: isPaginated }, `theme-${s.theme}`]"
+  >
     <template v-if="isPaginated">
-      <div class="page-clip" ref="pageClipRef">
-        <div ref="contentRef" class="epub-page-content" :style="contentStyle" @load.capture="measure" v-html="safeContent" />
+      <div
+        ref="pageClipRef"
+        class="page-clip"
+        @pointerdown="gestureHandlers.onPointerDown"
+        @pointermove="gestureHandlers.onPointerMove"
+        @pointerup="gestureHandlers.onPointerUp"
+        @pointercancel="gestureHandlers.onPointerCancel"
+      >
+        <div
+          ref="contentRef"
+          class="epub-page-content"
+          :style="contentStyle"
+          @load.capture="measure"
+          v-html="safeContent"
+        />
       </div>
       <div class="page-vignette" />
-      <div v-if="s.columnCount === 2" class="book-spine" />
-      <div v-if="!measured" class="measuring-hint">计算页数中...</div>
+      <div
+        v-if="s.columnCount === 2"
+        class="book-spine"
+      />
+      <div
+        v-if="!measured"
+        class="measuring-hint"
+      >
+        计算页数中...
+      </div>
       <template v-if="measured">
         <div
-          class="flip-gesture-layer"
-          @pointerdown="gestureHandlers.onPointerDown"
-          @pointermove="gestureHandlers.onPointerMove"
-          @pointerup="gestureHandlers.onPointerUp"
-          @pointercancel="gestureHandlers.onPointerCancel"
-        />
-        <div v-if="totalPages > 1" class="page-indicator">{{ pageIndex + 1 }} / {{ totalPages }}</div>
+          v-if="totalPages > 1"
+          class="page-indicator"
+        >
+          {{ pageIndex + 1 }} / {{ totalPages }}
+        </div>
       </template>
     </template>
-    <iframe v-else ref="iframeRef" sandbox="allow-same-origin" title="书籍正文" class="epub-iframe" :srcdoc="iframeHtml" @load="onIframeLoad" />
+    <iframe
+      v-else
+      ref="iframeRef"
+      sandbox="allow-same-origin"
+      title="书籍正文"
+      class="epub-iframe"
+      :srcdoc="iframeHtml"
+      @load="onIframeLoad"
+    />
   </div>
 </template>
 
@@ -63,7 +94,7 @@ const iframeHtml = computed(() => {
     *{box-sizing:border-box}
     body{background:${BG[sv.theme]};color:${FG[sv.theme]};font-family:${FF[sv.fontFamily]};font-size:${sv.fontSize}px;line-height:${sv.lineHeight};padding:${sv.marginVertical}px ${sv.marginHorizontal}px;margin:0;${col2}}
     .reader-col{max-width:80%;margin:0 auto;}
-    img{max-width:100%;height:auto}
+    img{max-width:100%;height:auto}pre{white-space:pre-wrap}body{overflow-wrap:anywhere}
   </style></head><body${sv.columnCount === 2 ? '' : ' class="reader-col"'}>${safeContent.value}</body></html>`
 })
 
@@ -88,7 +119,9 @@ function onIframeLoad(): void {
 .epub-iframe { width: 100%; height: 100%; border: none; display: block; }
 .page-clip { height: 100%; width: 100%; overflow: hidden; position: relative; }
 .epub-page-content { overflow-wrap: anywhere; width: 100%; will-change: transform; }
-.epub-page-content :deep(img) { max-width: 100%; height: auto; }
+.epub-page-content :deep(img) { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; break-inside: avoid; }
+.epub-page-content :deep(pre) { white-space: pre-wrap; }
+.epub-page-content :deep(table) { table-layout: fixed; width: 100%; }
 .epub-page-content :deep(p) { margin: 0 0 0.8em; text-align: justify; }
 .epub-page-content :deep(h1),
 .epub-page-content :deep(h2),
@@ -132,10 +165,7 @@ function onIframeLoad(): void {
     rgba(0,0,0,0.42) 50%, rgba(0,0,0,0.26) 58%, rgba(0,0,0,0.12) 78%, rgba(0,0,0,0) 100%);
 }
 
-.flip-gesture-layer {
-  position: absolute; inset: 0; z-index: 3; cursor: pointer;
-  touch-action: pan-y; user-select: none;
-}
+.page-clip { touch-action: pan-y; user-select: text; overflow: clip; }
 .page-indicator {
   position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
   font-size: 12px; color: var(--reader-text-secondary, #888); opacity: 0.7;

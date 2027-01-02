@@ -1,12 +1,28 @@
 <template>
-  <div class="reader-container" @mousemove="onMouseMove">
+  <div
+    class="reader-container"
+    @mousemove="onMouseMove"
+  >
     <ReaderToolbar :visible="toolbarVisible" />
-    <div class="reader-main" ref="mainRef">
-      <LoadingSpinner v-if="readerStore.isLoading" message="加载中..." />
-      <div v-else-if="readerStore.loadError && !readerStore.currentChapter" class="reader-error" role="alert">
+    <div
+      ref="mainRef"
+      class="reader-main"
+      :style="{ marginRight: readerStore.sidebarOpen && readerStore.sidebarTab === 'search' ? '320px' : '' }"
+    >
+      <LoadingSpinner
+        v-if="readerStore.isLoading"
+        message="加载中..."
+      />
+      <div
+        v-else-if="readerStore.loadError && !readerStore.currentChapter"
+        class="reader-error"
+        role="alert"
+      >
         <p>无法打开书籍</p>
         <p>{{ readerStore.loadError }}</p>
-        <router-link to="/">返回书架</router-link>
+        <router-link to="/">
+          返回书架
+        </router-link>
       </div>
       <ReaderContent v-else />
     </div>
@@ -19,6 +35,7 @@
       @next="readerStore.navigateNext()"
     />
     <ReaderSidebar />
+    <SelectionActions />
   </div>
 </template>
 
@@ -31,6 +48,7 @@ import ReaderToolbar from './ReaderToolbar.vue'
 import ReaderContent from './ReaderContent.vue'
 import ReadingProgressBar from './ReadingProgressBar.vue'
 import PageNavigation from './PageNavigation.vue'
+import SelectionActions from './SelectionActions.vue'
 import ReaderSidebar from './ReaderSidebar.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import { useReaderKeyboard } from '@/composables/useReaderKeyboard'
@@ -111,9 +129,9 @@ const keyboardActions = computed(() => {
 useReaderKeyboard(keyboardActions)
 
 // Reading timer：每段增量秒数入库（按书按日 UPSERT 累加）
-const { start, pause } = useReadingTimer((incrementSeconds) => {
+const { start, pause, stop } = useReadingTimer((incrementSeconds, date) => {
   if (readerStore.currentBook && incrementSeconds > 0) {
-    void statsStore.recordReadingSession(readerStore.currentBook.id, incrementSeconds)
+    void statsStore.recordReadingSession(readerStore.currentBook.id, incrementSeconds, 0, date)
   }
 })
 
@@ -134,7 +152,7 @@ watch([isFocused, isIdle, () => readerStore.isReaderOpen, () => !!readerStore.cu
   }, { immediate: true, flush: 'sync' })
 
 onUnmounted(() => {
-  pause()
+  stop()
   if (hideTimer) clearTimeout(hideTimer)
 })
 </script>

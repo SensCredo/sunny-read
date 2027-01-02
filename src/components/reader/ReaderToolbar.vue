@@ -4,12 +4,16 @@
       <n-button text class="chrome-btn" title="返回书架" @click="goBack">
         <template #icon><n-icon><ArrowBackOutline /></n-icon></template>
       </n-button>
+      <n-button v-if="readerStore.returnPoint" size="tiny" @click="returnFromLink">返回原文</n-button>
       <span class="toolbar-title">{{ readerStore.currentBook?.title || '阅读' }}</span>
       <span v-if="readerStore.currentChapter" class="chapter-label">
         {{ readerStore.currentChapter.title }}
       </span>
     </div>
     <div class="toolbar-center">
+      <n-button v-if="readerStore.markdown" size="tiny" @click="toggleMarkdown">
+        {{ readerStore.rawMarkdown ? '排版' : '纯文本' }}
+      </n-button>
       <n-button-group size="tiny">
         <n-button :type="readerStore.settings.readingMode === 'scroll' ? 'primary' : 'default'" @click="readerStore.updateSettings({ readingMode: 'scroll' })">滚动</n-button>
         <n-button :type="readerStore.settings.readingMode === 'paginated' ? 'primary' : 'default'" @click="readerStore.updateSettings({ readingMode: 'paginated' })">翻页</n-button>
@@ -46,6 +50,20 @@ const router = useRouter()
 const readerStore = useReaderStore()
 const { quickAddBookmark } = useQuickBookmark()
 const pinned = ref(false)
+
+async function returnFromLink() {
+  const point = readerStore.returnPoint
+  if (!point) return
+  await readerStore.goToBookmark(point.chapterId, point.frac)
+  if (!readerStore.loadError) readerStore.returnPoint = null
+}
+
+async function toggleMarkdown() {
+  if (!readerStore.currentChapter || readerStore.isLoading) return
+  readerStore.rawMarkdown = !readerStore.rawMarkdown
+  await readerStore.loadChapterContent(readerStore.currentChapter)
+  if (readerStore.loadError) readerStore.rawMarkdown = !readerStore.rawMarkdown
+}
 
 function goBack(): void {
   router.push('/')

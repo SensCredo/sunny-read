@@ -1,12 +1,12 @@
 <template>
   <ReaderLayout :inert="readerStore.closing">
-    <ReaderContainer />
+    <ReaderContainer :key="route.fullPath" />
   </ReaderLayout>
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted } from 'vue'
-import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
+import { onMounted, onUnmounted, watch } from 'vue'
+import { useRoute, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { useDialog, useMessage } from 'naive-ui'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { isTauri } from '@tauri-apps/api/core'
@@ -16,8 +16,10 @@ import { useBookmarkStore } from '@/stores/bookmarkStore'
 import ReaderLayout from '@/layouts/ReaderLayout.vue'
 import ReaderContainer from '@/components/reader/ReaderContainer.vue'
 
+import { useNoteStore } from '@/stores/noteStore'
+
+const notes = useNoteStore()
 const route = useRoute()
-const router = useRouter()
 const readerStore = useReaderStore()
 const bookStore = useBookStore()
 const bookmarkStore = useBookmarkStore()
@@ -51,9 +53,11 @@ async function tryLeave() {
 }
 
 let disposed = false
+let stopRoute: (() => void) | undefined
 let unlisten: (() => void) | undefined
 onUnmounted(() => {
   disposed = true
+  stopRoute?.()
   unlisten?.()
 })
 
@@ -69,18 +73,29 @@ onMounted(async () => {
     }
     if (disposed) { unlisten?.(); return }
   }
+  stopRoute = watch(() => route.fullPath, openRoute, { immediate: true })
+})
+
+async function openRoute() {
+  const source = route.fullPath
   const bookId = route.params.bookId as string
-  if (!bookId) { router.push('/'); return }
+  if (!bookId || disposed) return
   // 支持从书签页等外部入口直达章节内位置（?chapter=<id>&frac=<0~1>）
   const chapterId = (route.query.chapter as string) || null
   const fracRaw = parseFloat(route.query.frac as string)
   const frac = Number.isFinite(fracRaw) ? Math.min(1, Math.max(0, fracRaw)) : null
   const target = chapterId ? { chapterId, frac } : undefined
-  await Promise.all([readerStore.openBook(bookId, target), bookmarkStore.loadBookmarks(bookId)])
+  await Promise.all([readerStore.openBook(bookId, target), bookmarkStore.loadBookmarks(bookId), notes.loadBookHighlights(bookId)])
+  if (disposed || route.fullPath !== source) return
+  if (typeof route.query.hit === 'string' && readerStore.currentChapter?.id === chapterId) {
+    readerStore.locate({ query: route.query.hit, index: 0 })
+  }
+  if (typeof route.query.note === 'string') readerStore.locate({ note: route.query.note })
   if (readerStore.currentBook?.id === bookId && readerStore.currentChapter && readerStore.currentBook.status === 'unread') {
     await bookStore.updateBookMeta(bookId, { status: 'reading' })
   }
-})
+}
 
+onBeforeRouteUpdate(tryLeave)
 onBeforeRouteLeave(tryLeave)
 </script>

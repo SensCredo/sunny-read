@@ -92,7 +92,7 @@ impl EpubParser {
                 id,
                 title,
                 level,
-                href: format_relative_path(&opf_path, &item.href),
+                href: norm_href,
                 play_order: (chapters.len() + 1) as u32,
                 parent_id,
             });
@@ -315,7 +315,7 @@ impl EpubParser {
     }
 
     /// Exact name -> without #fragment -> percent-decoded -> suffix match.
-    fn read_entry_lenient(archive: &mut ZipArchive<fs::File>, name: &str) -> Result<String, String> {
+    pub(crate) fn read_entry_lenient(archive: &mut ZipArchive<fs::File>, name: &str) -> Result<String, String> {
         let clean = name.split('#').next().unwrap_or(name);
         Self::read_zip_entry(archive, name)
             .or_else(|_| Self::read_zip_entry(archive, clean))
@@ -379,14 +379,13 @@ impl EpubParser {
     }
 
     fn read_zip_entry_by_suffix(archive: &mut ZipArchive<fs::File>, suffix: &str) -> Result<String, String> {
-        let mut matched_name: Option<String> = None;
-        for i in 0..archive.len() {
-            let name = archive.by_index(i).map(|e| e.name().to_string()).unwrap_or_default();
-            if name.ends_with(suffix) || name.contains(suffix) {
-                matched_name = Some(name);
-                break;
-            }
-        }
+        let base = suffix.rsplit('/').next().unwrap_or("");
+        let matched_name = {
+            let mut candidates = archive.file_names().filter(|n| n.rsplit('/').next() == Some(base));
+            let first = candidates.next().map(str::to_owned);
+            if candidates.next().is_some() { return Err("同名资源无法确定路径".into()); }
+            first
+        };
         match matched_name {
             Some(name) => Self::read_zip_entry(archive, &name),
             None => Err(format!("No entry matching: {}", suffix)),
@@ -439,7 +438,7 @@ fn percent_decode(s: &str) -> String {
 
 /// Resolve `raw_href` against the directory of `base_file`, dropping the
 /// `#fragment` / `?query`, percent-decoding and collapsing `.` / `..`.
-fn normalize_epub_href(base_file: &str, raw_href: &str) -> String {
+pub(crate) fn normalize_epub_href(base_file: &str, raw_href: &str) -> String {
     let no_frag = raw_href.split('#').next().unwrap_or("");
     let no_query = no_frag.split('?').next().unwrap_or("");
     let decoded = percent_decode(no_query).replace('\\', "/");

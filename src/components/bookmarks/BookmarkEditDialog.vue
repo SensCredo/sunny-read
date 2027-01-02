@@ -56,7 +56,7 @@ watch([() => props.bookmark, () => props.show], ([bm, show]) => {
 
 function save(): void {
   emit('save', editTitle.value, editNote.value)
-  emit('update:show', false)
+
 }
 </script>
 

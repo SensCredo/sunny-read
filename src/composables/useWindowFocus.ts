@@ -1,18 +1,19 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 
 export function useWindowFocus() {
-  const isFocused = ref(true)
+  const isFocused = ref(document.hasFocus() && !document.hidden)
 
   function onFocus(): void {
-    isFocused.value = true
+    isFocused.value = !document.hidden
   }
 
   function onBlur(): void {
-    isFocused.value = false
+    // 正文 iframe 接收焦点时父窗口也会触发 blur。
+    queueMicrotask(() => { isFocused.value = document.hasFocus() && !document.hidden })
   }
 
   function onVisibilityChange(): void {
-    isFocused.value = document.visibilityState === 'visible'
+    isFocused.value = document.hasFocus() && !document.hidden
   }
 
   onMounted(() => {

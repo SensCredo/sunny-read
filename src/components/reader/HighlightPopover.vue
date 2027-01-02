@@ -4,11 +4,14 @@
       v-if="visible"
       class="highlight-popover"
       :style="{ top: y + 'px', left: x + 'px' }"
+      @mousedown.prevent
     >
       <div class="color-chips">
-        <div
+        <button
           v-for="c in colors"
           :key="c.value"
+          type="button"
+          :aria-label="'划线 ' + c.value"
           class="color-chip"
           :class="{ active: selectedColor === c.value }"
           :style="{ background: c.hex }"
@@ -16,10 +19,18 @@
         />
       </div>
       <div class="actions">
-        <n-button size="tiny" text @click="$emit('add-note')">
+        <n-button
+          size="tiny"
+          text
+          @click="$emit('add-note')"
+        >
           添加笔记
         </n-button>
-        <n-button size="tiny" text @click="$emit('copy')">
+        <n-button
+          size="tiny"
+          text
+          @click="$emit('copy')"
+        >
           复制
         </n-button>
       </div>

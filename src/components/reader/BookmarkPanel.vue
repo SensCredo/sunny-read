@@ -77,7 +77,7 @@ function openEdit(bm: Bookmark): void {
 
 async function handleSave(title: string, note: string): Promise<void> {
   if (!editingBookmark.value) return
-  await bookmarkStore.editBookmark(editingBookmark.value.id, { title, note })
+  if (await bookmarkStore.editBookmark(editingBookmark.value.id, { title, note })) showEdit.value = false
 }
 
 async function remove(id: string): Promise<void> {

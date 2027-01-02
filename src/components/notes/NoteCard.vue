@@ -1,19 +1,45 @@
 <template>
   <div class="note-card">
-    <div class="highlight-text" :style="{ borderLeftColor: highlight.color }">
+    <div
+      class="highlight-text"
+      :style="{ borderLeftColor: highlight.color }"
+    >
       {{ highlight.text }}
     </div>
-    <div v-if="highlight.note" class="note-annotation">
-      <n-icon size="14"><PencilOutline /></n-icon>
+    <div
+      v-if="highlight.note"
+      class="note-annotation"
+    >
+      <n-icon size="14">
+        <PencilOutline />
+      </n-icon>
       <span>{{ highlight.note }}</span>
     </div>
     <div class="note-meta">
       <span class="meta-date">{{ formatDate(highlight.createdAt) }}</span>
       <div class="meta-actions">
-        <n-button text size="tiny" @click="$emit('edit', highlight)">编辑</n-button>
+        <router-link
+          v-if="highlight.chapterId"
+          :to="{ path: '/reader/' + highlight.bookId, query: { chapter: highlight.chapterId, note: highlight.id } }"
+        >
+          查看原文
+        </router-link>
+        <n-button
+          text
+          size="tiny"
+          @click="$emit('edit', highlight)"
+        >
+          编辑
+        </n-button>
         <n-popconfirm @positive-click="$emit('delete', highlight.id)">
           <template #trigger>
-            <n-button text size="tiny" type="error">删除</n-button>
+            <n-button
+              text
+              size="tiny"
+              type="error"
+            >
+              删除
+            </n-button>
           </template>
           确定删除这条划线和批注吗？
         </n-popconfirm>

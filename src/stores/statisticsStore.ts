@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import type { ReadingStat } from '@/types'
 import { getDb } from '@/db'
 import { getReadingStats, insertReadingStat } from '@/db/queries/reading'
+import { report } from '@/utils/storageNotice'
 import { localDateString } from '@/utils/date'
 
 export const useStatisticsStore = defineStore('statistics', () => {
@@ -54,7 +55,7 @@ export const useStatisticsStore = defineStore('statistics', () => {
       const db = await getDb()
       stats.value = await getReadingStats(db)
     } catch (e) {
-      console.error('Failed to load reading stats:', e)
+      report('统计加载失败', e, loadStats)
     } finally {
       loading.value = false
     }
@@ -88,9 +89,8 @@ export const useStatisticsStore = defineStore('statistics', () => {
     return writing
   }
 
-  function recordReadingSession(bookId: string, durationSeconds: number, pagesRead = 0) {
-    if (durationSeconds <= 0) return writing
-    const date = localDateString()
+  function recordReadingSession(bookId: string, durationSeconds: number, pagesRead = 0, date = localDateString()) {
+    if (durationSeconds <= 0 && pagesRead <= 0) return writing
     const id = 'daily_' + bookId + '_' + date
     pending.push({ id, bookId, date, durationSeconds, pagesRead })
     return flushSessions()

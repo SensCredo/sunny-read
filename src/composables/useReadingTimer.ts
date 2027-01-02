@@ -1,49 +1,43 @@
 import { ref, onUnmounted } from 'vue'
+import { localDateString } from '@/utils/date'
 
-// 计时器以「增量上报」工作：每 30 秒 tick 上报一次自上次上报以来的流逝秒数；
-// pause/stop 时把不足一个 tick 的尾段立即上报，窗口失焦切碎的小段也不会丢失。
-export function useReadingTimer(onTick: (incrementSeconds: number) => void) {
+export function splitActiveTime(from: number, to: number, add: (date: string, ms: number) => void) {
+  if (to <= from || to - from > 45000) return
+  while (from < to) {
+    const d = new Date(from)
+    const end = Math.min(to, new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime())
+    add(localDateString(d), end - from)
+    from = end
+  }
+}
+
+export function useReadingTimer(onTick: (seconds: number, date: string) => void) {
   const isRunning = ref(false)
-  let startTime: number | null = null
-  let recordedSeconds = 0
-  let interval: ReturnType<typeof setInterval> | null = null
-
-  function flushPending(): void {
-    if (startTime == null) return
-    const total = Math.floor((Date.now() - startTime) / 1000)
-    const pending = total - recordedSeconds
-    if (pending > 0) {
-      recordedSeconds += pending
-      onTick(pending)
-    }
+  let cursor = 0
+  let interval: ReturnType<typeof setInterval> | undefined
+  const pending = new Map<string, number>()
+  function flush() {
+    const now = Date.now()
+    splitActiveTime(cursor, now, (date, ms) => {
+      const total = (pending.get(date) ?? 0) + ms
+      pending.set(date, total % 1000)
+      if (total >= 1000) onTick(Math.floor(total / 1000), date)
+    })
+    cursor = now
   }
-
-  function start(): void {
+  function start() {
     if (isRunning.value) return
-    startTime = Date.now()
-    recordedSeconds = 0
+    cursor = Date.now()
     isRunning.value = true
-    interval = setInterval(flushPending, 30000)
+    interval = setInterval(flush, 30000)
   }
-
-  function pause(): void {
+  function pause() {
     if (!isRunning.value) return
+    clearInterval(interval)
     isRunning.value = false
-    flushPending()
-    if (interval) {
-      clearInterval(interval)
-      interval = null
-    }
+    flush()
   }
-
-  function stop(): void {
-    pause()
-    startTime = null
-  }
-
-  onUnmounted(() => {
-    stop()
-  })
-
+  function stop() { pause(); pending.clear() }
+  onUnmounted(stop)
   return { isRunning, start, pause, stop }
 }

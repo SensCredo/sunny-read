@@ -106,6 +106,41 @@ fn inspect(bytes: &[u8]) -> Result<(&'static str, usize), String> {
     Ok((mime, pixels))
 }
 
+// 只接受静态矢量图，禁止递归图像、滤镜和外部资源，输出有限尺寸的 PNG。
+pub fn svg(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    use resvg::{tiny_skia, usvg};
+    if bytes.len() > MIB {
+        return Err("SVG 超过 1 MiB".into());
+    }
+    let xml = std::str::from_utf8(bytes).map_err(|_| "SVG 编码错误")?;
+    let doc = usvg::roxmltree::Document::parse(xml).map_err(|_| "SVG 结构错误")?;
+    for (i, n) in doc.descendants().enumerate() {
+        if i > 10000
+            || matches!(
+                n.tag_name().name(),
+                "image" | "use" | "filter" | "foreignObject" | "script" | "pattern"
+            )
+        {
+            return Err("SVG 包含不支持的嵌套资源或效果".into());
+        }
+    }
+    let mut options = usvg::Options::default();
+    options.image_href_resolver.resolve_string = Box::new(|_, _| None);
+    options.image_href_resolver.resolve_data = Box::new(|_, _, _| None);
+    let tree = usvg::Tree::from_str(xml, &options).map_err(|_| "SVG 无法读取")?;
+    let size = tree.size().to_int_size();
+    if size.width().max(size.height()) > 2048 {
+        return Err("SVG 边长超过 2048".into());
+    }
+    let mut bitmap = tiny_skia::Pixmap::new(size.width(), size.height()).ok_or("SVG 尺寸错误")?;
+    resvg::render(
+        &tree,
+        tiny_skia::Transform::identity(),
+        &mut bitmap.as_mut(),
+    );
+    bitmap.encode_png().map_err(|e| e.to_string())
+}
+
 pub fn cover(bytes: &[u8]) -> Result<String, String> {
     let (mime, _) = inspect(bytes)?;
     Ok(format!("data:{mime};base64,{}", B64.encode(bytes)))
@@ -132,7 +167,7 @@ pub struct Images {
 }
 
 impl Images {
-    fn add(&mut self, data: &[u8]) -> Result<String, String> {
+    pub(crate) fn add(&mut self, data: &[u8]) -> Result<String, String> {
         let (mime, pixels) = inspect(data)?;
         self.bytes += data.len();
         self.pixels += pixels;
@@ -163,16 +198,18 @@ impl Images {
                 let Some((header, encoded)) = name.split_once(',') else {
                     continue;
                 };
-                if !header.ends_with(";base64") || header.starts_with("data:image/svg") {
+                if !header.ends_with(";base64") {
                     continue;
                 }
                 if encoded.len() > IMAGE.div_ceil(3) * 4 {
                     return Err("内嵌图片超过 8 MiB 上限".into());
                 }
-                Some(
-                    B64.decode(encoded)
-                        .map_err(|_| "内嵌图片损坏".to_string())?,
-                )
+                let decoded = B64.decode(encoded).map_err(|_| "内嵌图片损坏")?;
+                if header.starts_with("data:image/svg") {
+                    svg(&decoded).ok()
+                } else {
+                    Some(decoded)
+                }
             } else {
                 lookup(name)?
             };
@@ -190,6 +227,14 @@ impl Images {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn svg_rasterizes_static_paths_only() {
+        let bytes=svg(br#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>"#).unwrap();
+        assert_eq!(inspect(&bytes).unwrap(), ("image/png", 64));
+        assert!(svg(br#"<svg><image href="x"/></svg>"#).is_err());
+        assert!(svg(br#"<svg><script/></svg>"#).is_err());
+    }
 
     #[test]
     fn many_small_paragraphs_are_bounded_before_rendering() {

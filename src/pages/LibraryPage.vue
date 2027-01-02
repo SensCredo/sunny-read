@@ -4,8 +4,13 @@
       <div class="page-header">
         <h1>书库管理</h1>
         <div class="header-actions">
-          <n-button type="primary" @click="showImport = true">
-            <template #icon><n-icon><AddOutline /></n-icon></template>
+          <n-button
+            type="primary"
+            @click="showImport = true"
+          >
+            <template #icon>
+              <n-icon><AddOutline /></n-icon>
+            </template>
             导入
           </n-button>
         </div>
@@ -25,6 +30,7 @@
       </EmptyState>
       <n-data-table
         v-else
+        :scroll-x="1180"
         :columns="columns"
         :data="bookStore.books"
         :row-key="(row: Book) => row.id"
@@ -42,7 +48,8 @@
 <script setup lang="ts">
 import { h, ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { NButton, NTag, NIcon } from 'naive-ui'
+import { invoke } from '@tauri-apps/api/core'
+import { NButton, NTag, NIcon, useMessage, useDialog } from 'naive-ui'
 import { TrashOutline, EyeOutline } from '@vicons/ionicons5'
 import type { DataTableColumn } from 'naive-ui'
 import DefaultLayout from '@/layouts/DefaultLayout.vue'
@@ -75,6 +82,27 @@ const statusTypes: Record<string, 'default' | 'info' | 'success' | 'warning'> = 
   unread: 'default', reading: 'info', finished: 'success', abandoned: 'warning',
 }
 
+const message = useMessage()
+const dialog = useDialog()
+const busy = ref(false)
+async function repair(row: Book, command: 'reparse' | 'relink') {
+  if (busy.value) return
+  busy.value = true
+  try {
+    const result = await invoke(command, { id: row.id })
+    if (!result) return
+    await bookStore.loadBooks()
+    message.success(command === 'relink' ? '已重新关联' : '已重建目录，共 ' + result + ' 章')
+  } catch (e) { message.error(String(e)) }
+  finally { busy.value = false }
+}
+function rebuild(row: Book) {
+  dialog.warning({
+    title: '重新解析《' + row.title + '》',
+    content: '将按原文范围重建目录，进度和书签比例为估算值。无法映射时全部撤回。建议先在设置中备份。',
+    positiveText: '重建目录', negativeText: '取消', onPositiveClick: () => repair(row, 'reparse'),
+  })
+}
 const columns: DataTableColumn<Book>[] = [
   { title: '标题', key: 'title', width: 280, ellipsis: { tooltip: true } },
   { title: '作者', key: 'author', width: 160, ellipsis: { tooltip: true } },
@@ -96,11 +124,13 @@ const columns: DataTableColumn<Book>[] = [
     render(row) { return `${Math.round(row.progress * 100)}%` },
   },
   {
-    title: '操作', key: 'actions', width: 100,
+    title: '操作', key: 'actions', width: 220, fixed: 'right',
     render(row) {
       return h('div', { style: { display: 'flex', gap: '4px' } }, [
         h(NButton, { size: 'tiny', text: true, onClick: () => router.push(`/reader/${row.id}`) },
           { icon: () => h(NIcon, null, { default: () => h(EyeOutline) }) }),
+        h(NButton, { size: 'tiny', disabled: busy.value, onClick: () => repair(row, 'relink') }, { default: () => '关联原书' }),
+        row.format === 'txt' && h(NButton, { size: 'tiny', disabled: busy.value, onClick: () => rebuild(row) }, { default: () => '重建目录' }),
         h(NButton, { size: 'tiny', text: true, type: 'error', onClick: () => confirmDelete(row.id) },
           { icon: () => h(NIcon, null, { default: () => h(TrashOutline) }) }),
       ])
